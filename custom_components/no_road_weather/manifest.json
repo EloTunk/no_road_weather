@@ -1,6 +1,10 @@
 {
   "domain": "no_road_weather",
   "name": "Norway Road & Weather",
+  "categories": [
+    "weather_alerts.forecasts",
+    "vehicles_transport"
+  ],
   "codeowners": [],
   "config_flow": true,
   "documentation": "https://github.com/EloTunk/no_road_weather",
