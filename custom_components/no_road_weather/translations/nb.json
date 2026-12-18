@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Norge vei og vær",
-        "description": "Vær fra MET Norway og veiinformasjon fra Statens vegvesen. Ruter beregnes med leverandøren under; OpenRouteService krever din egen gratis API-nøkkel (openrouteservice.org). Offentlig OSRM-demo er kun for testing. Valgfritt: legg inn din egen gratis API-nøkkel for Windy Webcams for å vise webkameraer i nærheten fra windy.com. ",
+        "description": "Vær fra MET Norway og veiinformasjon fra Statens vegvesen. Ruter beregnes med leverandøren under; OpenRouteService krever din egen gratis API-nøkkel (openrouteservice.org). Offentlig OSRM-demo er kun for testing. Valgfritt: legg inn din egen gratis API-nøkkel for Windy Webcams for å vise webkameraer i nærheten fra windy.com.",
         "data": {
           "provider": "Ruteleverandør",
           "ors_api_key": "API-nøkkel for OpenRouteService",

@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Norway Road & Weather",
-        "description": "Weather from MET Norway and road information from Statens vegvesen. Routes are calculated with the provider below; OpenRouteService needs your own free API key (openrouteservice.org). The OSRM public demo is for testing only. Optional: add your own free Windy Webcams API key to also show nearby webcams from windy.com. ",
+        "description": "Weather from MET Norway and road information from Statens vegvesen. Routes are calculated with the provider below; OpenRouteService needs your own free API key (openrouteservice.org). The OSRM public demo is for testing only. Optional: add your own free Windy Webcams API key to also show nearby webcams from windy.com.",
         "data": {
           "provider": "Routing provider",
           "ors_api_key": "OpenRouteService API key",
