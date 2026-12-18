@@ -1,5 +1,8 @@
 # Norway Road & Weather (Home Assistant)
 
+[![Open your Home Assistant instance and open this repository inside the Home Assistant Community Store (HACS).](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=EloTunk&repository=no_road_weather&category=integration)
+[![Open your Home Assistant instance and start setting up this integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=no_road_weather)
+
 Custom integration for Home Assistant, **Norway only**. Per place and route you get:
 
 - **Weather** from MET Norway: forecast (hourly, daily), current conditions from the 2-hour radar nowcast, precipitation sensors, and weather warnings (MetAlerts).
@@ -10,8 +13,8 @@ Custom integration for Home Assistant, **Norway only**. Per place and route you 
 > The travel time is an **estimate**: the routing provider's normal driving time plus fixed allowances for roadworks/traffic lights on the route. It uses no live traffic. A closure on the route is reported as *Route blocked*; the routing provider does not know about closures, so it does not suggest a detour.
 
 ## Install
-1. HACS → Custom repositories → add `https://github.com/EloTunk/no_road_weather` (type *Integration*), install, restart Home Assistant.
-2. Settings → Devices & services → Add integration → **Norway Road & Weather**.
+1. Click the first button above (opens the repository in HACS on your Home Assistant), then **Download** and restart Home Assistant. Without the button: HACS → ⋮ → Custom repositories → add `https://github.com/EloTunk/no_road_weather` (type *Integration*).
+2. Click the second button above, or go to Settings → Devices & services → Add integration → **Norway Road & Weather**.
 3. Choose a routing provider:
    - **OpenRouteService** (recommended): register at openrouteservice.org and paste your own free API key. The key is stored only in the config entry.
    - **OSRM**: your own server URL. The public demo server is for testing only.
