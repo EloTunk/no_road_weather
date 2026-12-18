@@ -44,3 +44,6 @@ python -m tools.devserver --offline      # browser test page, no Home Assistant 
 ORS_API_KEY=... python -m tools.devserver --provider ors   # live
 ```
 `custom_components/no_road_weather/api/` has no Home Assistant imports so it can be exercised on its own. API notes: `docs/apis.md`.
+
+## Licence
+MIT, see [LICENSE](LICENSE). The data keeps its own terms: Statens vegvesen open data (credit "Data fra Statens vegvesen") and MET Norway (CC BY 4.0).
