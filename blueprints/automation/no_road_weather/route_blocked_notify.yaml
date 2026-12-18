@@ -1,0 +1,76 @@
+blueprint:
+  name: Notify when a route is blocked (Norway Road & Weather)
+  description: >-
+    Runs your notification action when a saved route becomes blocked by a road closure. The text of the closure
+    and, when OpenRouteService finds one, the detour (extra minutes, distance) are included in `{{ message }}`.
+    Needs Home Assistant 2024.10 or newer. Attach the route map by using the route's "Route map" image entity
+    in your notification action, for example as an `image` in a mobile app notification.
+  domain: automation
+  input:
+    blocked:
+      name: Route blocked sensor
+      description: The "Route blocked" binary sensor of the route to watch.
+      selector:
+        entity:
+          domain: binary_sensor
+          integration: no_road_weather
+    notify:
+      name: Notification
+      description: >-
+        Action(s) to run, e.g. notify.mobile_app_phone with data message "{{ message }}". The variables
+        `message` (ready-made text) and `route` (route name) are available.
+      selector:
+        action: {}
+    notify_when_clear:
+      name: Also notify when the route is open again
+      default: false
+      selector:
+        boolean: {}
+
+mode: queued
+
+triggers:
+  - trigger: state
+    entity_id: !input blocked
+    from: "off"
+    to: "on"
+    id: blocked
+  - trigger: state
+    entity_id: !input blocked
+    from: "on"
+    to: "off"
+    id: clear
+
+conditions:
+  - condition: or
+    conditions:
+      - condition: trigger
+        id: blocked
+      - condition: template
+        value_template: "{{ clear_enabled }}"
+
+variables:
+  blocked_entity: !input blocked
+  clear_enabled: !input notify_when_clear
+  route: "{{ state_attr(blocked_entity, 'route_name') or state_attr(blocked_entity, 'friendly_name') }}"
+  message: >-
+    {% set closures = state_attr(blocked_entity, 'closures') or [] %}
+    {% set status = state_attr(blocked_entity, 'detour_status') %}
+    {% if trigger.id == 'clear' %}
+    Route {{ route }} is open again.
+    {% else %}
+    Route {{ route }} is blocked: {{ closures | join('; ') }}.
+    {% if status == 'found' %}
+    Detour: {{ state_attr(blocked_entity, 'detour_duration_min') }} min
+    (+{{ state_attr(blocked_entity, 'detour_extra_min') }} min),
+    {{ state_attr(blocked_entity, 'detour_distance_km') }} km.
+    {% else %}
+    No detour found.
+    {% endif %}
+    {% endif %}
+
+actions:
+  - alias: Send the notification
+    choose:
+      - conditions: []
+        sequence: !input notify

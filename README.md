@@ -24,7 +24,33 @@ Custom integration for Home Assistant, **Norway only**. Per place and route you 
 
 ## Entities (per place / route)
 Place: `weather`, precipitation rate and next 2 h, road messages, closure nearby, weather warning, road surface and station air temperature, road-condition forecast, up to 5 webcams.
-Route: travel time, estimated delay, distance, weather at arrival (attributes: weather along the route), route blocked.
+Route: travel time, estimated delay, distance, **recommended travel time** (the detour's time when the route is blocked), weather at arrival (attributes: weather along the route), **route blocked** (attributes: closures and detour details), and a **route map** image.
+
+## Route map, detours and notifications
+- **Route map:** every route has an `image` entity ("Route map") with a schematic picture: the route, the detour (green), closures (red), roadworks, start/end, scale and a summary line. It has **no background map** (so no map-tile licence is involved); it is meant for glanceable status and for attaching to notifications. Show it with a normal *Picture* card.
+- **Detours:** when a closure lies on the route, the integration asks OpenRouteService for a route that avoids the closed stretch (and repeats up to 3 times if the detour runs into another closure). The result shows in *Route blocked* (`detour_status`, `detour_duration_min`, `detour_extra_min`, `detour_distance_km`), in *Recommended travel time*, and on the map. `detour_status` is `found`, `none` (reason in `detour_reason`), `unsupported` (OSRM cannot avoid areas) or `not_needed`. OpenRouteService's free API only supports this for routes up to 150 km; longer ones report `none`. A detour is a computed suggestion, not an official one: check signs and the road situation, especially for mountain passes and ferries.
+- **Notifications:** use the *Route blocked* sensor as a trigger, or import the blueprint:
+
+  [![Import blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fraw.githubusercontent.com%2FEloTunk%2Fno_road_weather%2Fmain%2Fblueprints%2Fautomation%2Fno_road_weather%2Froute_blocked_notify.yaml)
+
+  Or write it yourself:
+  ```yaml
+  triggers:
+    - trigger: state
+      entity_id: binary_sensor.commute_route_blocked
+      from: "off"
+      to: "on"
+  actions:
+    - action: notify.mobile_app_phone
+      data:
+        message: >-
+          Route blocked: {{ state_attr('binary_sensor.commute_route_blocked', 'closures') | join('; ') }}.
+          {% if is_state_attr('binary_sensor.commute_route_blocked', 'detour_status', 'found') %}
+          Detour +{{ state_attr('binary_sensor.commute_route_blocked', 'detour_extra_min') }} min.
+          {% endif %}
+        data:
+          image: /api/image_proxy/image.commute_route_map
+  ```
 
 ## Webcams
 - **Statens vegvesen** road webcams within each place's radius (up to 5).

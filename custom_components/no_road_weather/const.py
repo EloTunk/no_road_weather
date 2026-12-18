@@ -1,7 +1,7 @@
 """Constants shared by the integration and the API layer."""
 
 DOMAIN = "no_road_weather"
-VERSION = "0.0.4"
+VERSION = "0.0.5"
 # Repo URL, no personal data (MET requires an identifying User-Agent).
 USER_AGENT = f"no_road_weather/{VERSION} github.com/EloTunk/no_road_weather"
 ATTRIBUTION_VEGVESEN = "Data fra Statens vegvesen"

@@ -17,7 +17,7 @@ from homeassistant.helpers.selector import LocationSelector, LocationSelectorCon
 
 from .api.met import MetClient
 from .api.routing import DEMO_BASE, OrsClient, OsrmClient
-from .api.trip import plan_trip
+from .api.trip import plan_trip, public_result
 from .api.vegvesen import VegvesenClient
 from .api.windy import WindyClient
 from .const import (
@@ -38,7 +38,7 @@ from .coordinator import MetCoordinator, RouteCoordinator, VegvesenCoordinator, 
 
 _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-PLATFORMS = [Platform.WEATHER, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CAMERA]
+PLATFORMS = [Platform.WEATHER, Platform.SENSOR, Platform.BINARY_SENSOR, Platform.CAMERA, Platform.IMAGE]
 
 
 @dataclass
@@ -89,7 +89,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
             out = await plan_trip(rd.router, rd.vegvesen, rd.met, pt(call.data["origin"]), pt(call.data["destination"]))
         except Exception as err:  # noqa: BLE001
             raise ServiceValidationError(f"Could not estimate trip: {err}") from err
-        return out | {"attribution": [ATTRIBUTION_VEGVESEN, ATTRIBUTION_MET]}
+        return public_result(out) | {"attribution": [ATTRIBUTION_VEGVESEN, ATTRIBUTION_MET]}
 
     hass.services.async_register(DOMAIN, "estimate_trip", estimate_trip, SERVICE_SCHEMA, supports_response=SupportsResponse.ONLY)
     return True

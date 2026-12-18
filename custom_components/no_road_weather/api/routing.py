@@ -1,5 +1,6 @@
 """Routing (OSRM-compatible API) + route/situation overlay. Delay figures are ESTIMATES, not live-traffic ETAs."""
 
+import json
 import time
 from collections import defaultdict
 from datetime import datetime, timedelta
@@ -25,8 +26,12 @@ class OsrmClient:
     def __init__(self, session, user_agent: str, base: str = DEMO_BASE):
         self._s, self._ua, self._base = session, user_agent, base.rstrip("/")
 
-    async def route(self, origin: tuple[float, float], dest: tuple[float, float]) -> dict:
+    supports_avoid = False
+
+    async def route(self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None) -> dict:
         """origin/dest are (lat, lon). Returns {duration_s, distance_m, geometry[[lon, lat]]}."""
+        if avoid:
+            raise NotImplementedError("OSRM cannot avoid areas; detours need OpenRouteService")
         coords = f"{origin[1]:.5f},{origin[0]:.5f};{dest[1]:.5f},{dest[0]:.5f}"
         async with self._s.get(
             f"{self._base}/route/v1/driving/{coords}",
@@ -50,18 +55,23 @@ class OrsClient:
         self._s, self._ua, self._key, self._base, self._profile = session, user_agent, api_key, base.rstrip("/"), profile
         self._cache: dict[tuple, tuple[float, dict]] = {}
 
-    async def route(self, origin: tuple[float, float], dest: tuple[float, float]) -> dict:
+    supports_avoid = True  # options.avoid_polygons; hosted API limits: route <=150 km, polygon <=200 km2 and <=20 km across
+
+    async def route(self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None) -> dict:
         key = (
             round(origin[0], 3),
             round(origin[1], 3),
             round(dest[0], 3),
             round(dest[1], 3),
+            json.dumps(avoid, sort_keys=True) if avoid else None,
         )  # ~100 m: a moving person must not burn the quota
         hit = self._cache.get(key)
         if hit and time.time() - hit[0] < self.TTL:
             return hit[1]
         # radiuses: ORS default snaps only within 350 m of a road and fails otherwise; a saved place may sit further away
         body = {"coordinates": [[origin[1], origin[0]], [dest[1], dest[0]]], "radiuses": [SNAP_RADIUS_M, SNAP_RADIUS_M]}
+        if avoid:
+            body["options"] = {"avoid_polygons": avoid}
         headers = {"User-Agent": self._ua, "Authorization": self._key, "Content-Type": "application/json"}
         async with self._s.post(f"{self._base}/v2/directions/{self._profile}/geojson", json=body, headers=headers) as r:
             if r.status == 410:
@@ -133,7 +143,7 @@ def situations_on_route(fc: dict, geometry: list, corridor_km: float = 0.3) -> l
         ds = (_min_dist(la, lo, grid) for lo, la in _points(f["geometry"]["coordinates"])) if f.get("geometry") else ()
         d = min((x for x in ds if x is not None), default=None)
         if d is not None and d <= corridor_km:
-            out.append({**summarize_situation(f), "distance_km": d})
+            out.append({**summarize_situation(f), "distance_km": d, "geometry": f.get("geometry")})
     return sorted(out, key=lambda s: (not s["closed"], s["distance_km"]))
 
 

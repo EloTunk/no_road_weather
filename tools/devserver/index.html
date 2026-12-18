@@ -38,8 +38,10 @@ async function load(e){e&&e.preventDefault();$('#out').textContent='Loading…';
 async function loadRoute(e){e.preventDefault();$('#route').textContent='Loading…';
  const r=await fetch('/api/route?'+new URLSearchParams(new FormData($('#rf')))), d=await r.json();
  if(d.error){$('#route').innerHTML=`<span class=err>${esc(d.error)}</span>`;return}
- const x=d.estimate, m=s=>Math.round(s/60)+' min';
+ const x=d.estimate, m=s=>Math.round(s/60)+' min', det=d.detour, rec=d.recommended;
  $('#route').innerHTML=sec('Route estimate',`<div class="${x.blocked?'closed':'item'}"><b>${m(x.estimated_duration_s)}</b> (base ${m(x.base_duration_s)} + ${m(x.estimated_delay_s)}) · ${x.distance_km} km${x.blocked?' · <b>BLOCKED by closure</b><br>'+x.closures.map(esc).join('<br>'):''}<br><small>${esc(x.note)}</small></div>`+
+  (det?`<div class="${det.status==='found'?'item':'closed'}"><b>Detour:</b> ${det.status==='found'?m(rec.duration_s)+' (+'+m(rec.extra_s)+' vs normal), '+rec.distance_km+' km':esc(det.status)+' - '+esc(det.reason||'')}</div>`:'')+
+  `<img src="/api/route-map.png?t=${Date.now()}" alt="route map" style="max-width:100%;margin-top:.5rem">`+
   d.situations.map(s=>`<div class="${s.closed?'closed':'item'}"><b>${esc(s.road)}</b> ${esc(s.description)}</div>`).join(''))+
   sec('Weather along route',tbl(d.weather_along_route.map(w=>({eta:w.eta.slice(11,16),lat:w.lat,lon:w.lon,temp:w.forecast.temperature,symbol:w.forecast.symbol,precip:w.forecast.precipitation,wind:w.forecast.wind_speed}))));}
 $('#f').addEventListener('submit',load);$('#rf').addEventListener('submit',loadRoute);load();

@@ -16,7 +16,7 @@ import loader  # noqa: E402
 loader.load()
 
 from aiohttp import ClientSession, web  # noqa: E402
-from nrw_api import met, routing, trip, vegvesen  # noqa: E402
+from nrw_api import mapimage, met, routing, trip, vegvesen  # noqa: E402
 
 CONST = loader.const()
 STATE = web.AppKey("state", dict)
@@ -74,8 +74,18 @@ async def route(request: web.Request) -> web.Response:
         out = await trip.plan_trip(st["router"], st["vv"], st["met"], o, d)
     except Exception as e:  # noqa: BLE001
         return web.json_response({"error": f"{type(e).__name__}: {e}"}, status=502)
+    st["last_trip"] = out  # the map endpoint draws the most recent estimate
+    out = trip.public_result(out)
     out["attribution"] = [CONST.ATTRIBUTION_VEGVESEN, CONST.ATTRIBUTION_MET]
     return web.json_response(out)
+
+
+async def route_map(request: web.Request) -> web.Response:
+    last = request.app[STATE].get("last_trip")
+    if last is None:
+        return web.json_response({"error": "estimate a route first"}, status=404)
+    png = mapimage.render_trip_map(last, "Route", ("Start", "End"))
+    return web.Response(body=png, content_type="image/png")
 
 
 def make_app(offline: bool, args=None) -> web.Application:
@@ -107,6 +117,7 @@ def make_app(offline: bool, args=None) -> web.Application:
     app.router.add_get("/", index)
     app.router.add_get("/api/all", collect)
     app.router.add_get("/api/route", route)
+    app.router.add_get("/api/route-map.png", route_map)
     return app
 
 

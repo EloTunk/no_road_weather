@@ -38,6 +38,7 @@ async def async_setup_entry(hass, entry: NoRoadWeatherConfigEntry, async_add_ent
                 ),
                 RouteValue(rc, sub, "delay", "Estimated delay", "estimated_delay_s", 60, UnitOfTime.MINUTES, SensorDeviceClass.DURATION),
                 RouteValue(rc, sub, "distance", "Distance", "distance_km", 1, UnitOfLength.KILOMETERS, SensorDeviceClass.DISTANCE),
+                RecommendedTravelTime(rc, sub),
                 DestinationWeather(rc, sub),
             ],
             config_subentry_id=sub_id,
@@ -216,3 +217,33 @@ class DestinationWeather(PlaceEntity, SensorEntity):
             if f
             else {}
         ) | {"along_route": along}
+
+
+class RecommendedTravelTime(PlaceEntity, SensorEntity):
+    """Travel time of the route to take: the normal route, or the detour when a closure blocks it. Unknown when blocked without a detour."""
+
+    _attr_attribution = ROUTE_ATTRIBUTION
+    _attr_name = "Recommended travel time"
+    _attr_device_class = SensorDeviceClass.DURATION
+    _attr_native_unit_of_measurement = UnitOfTime.MINUTES
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_suggested_display_precision = 0
+
+    def __init__(self, coordinator, subentry) -> None:
+        super().__init__(coordinator, subentry, "recommended_duration")
+
+    @property
+    def native_value(self):
+        rec = self.coordinator.data["recommended"]
+        return rec["duration_s"] / 60 if rec.get("via") else None
+
+    @property
+    def extra_state_attributes(self):
+        rec, detour = self.coordinator.data["recommended"], self.coordinator.data["detour"]
+        out = {"route": rec.get("via") or "none", "distance_km": rec.get("distance_km")}
+        if rec.get("via") == "detour":
+            out["extra_minutes"] = round(rec["extra_s"] / 60)
+        if detour:
+            out["detour_status"] = detour["status"]
+            out["reason"] = detour.get("reason") or rec.get("reason")
+        return out

@@ -68,6 +68,7 @@ class RouteBlocked(PlaceEntity, BinarySensorEntity):
 
     def __init__(self, coordinator, subentry) -> None:
         super().__init__(coordinator, subentry, "route_blocked")
+        self._route_name = subentry.title
 
     @property
     def is_on(self) -> bool:
@@ -75,4 +76,19 @@ class RouteBlocked(PlaceEntity, BinarySensorEntity):
 
     @property
     def extra_state_attributes(self):
-        return {"closures": self.coordinator.data["estimate"]["closures"][:MAX_LIST_ATTR]}
+        d = self.coordinator.data
+        out = {"route_name": self._route_name, "closures": d["estimate"]["closures"][:MAX_LIST_ATTR], "detour_status": "not_needed"}
+        det = d["detour"]
+        if det:
+            out["detour_status"] = det["status"]
+            if det["status"] == "found":
+                e = det["estimate"]
+                out |= {
+                    "detour_duration_min": round(e["estimated_duration_s"] / 60),
+                    "detour_extra_min": round(d["recommended"]["extra_s"] / 60),
+                    "detour_distance_km": e["distance_km"],
+                    "detour_blocked": e["blocked"],
+                }
+            else:
+                out["detour_reason"] = det.get("reason")
+        return out

@@ -109,10 +109,21 @@ class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             lat, lon = zone.attributes.get("latitude"), zone.attributes.get("longitude")
         return float(lat), float(lon)
 
+    def _names(self) -> tuple[str, str]:
+        d = self._sub.data
+        if d.get(CONF_ORIGIN_PLACE) and d[CONF_ORIGIN_PLACE] in self._entry.subentries:
+            start = self._entry.subentries[d[CONF_ORIGIN_PLACE]].title
+        else:
+            state = self.hass.states.get(d.get(CONF_ORIGIN_ENTITY) or "")
+            start = state.name if state else "Start"
+        dest = self._entry.subentries.get(d[CONF_DESTINATION])
+        return start, dest.title if dest else "Destination"
+
     async def _async_update_data(self) -> dict[str, Any]:
         origin, dest = self._origin(), self._place(self._sub.data[CONF_DESTINATION])
         try:
-            return await trip.plan_trip(self._router, self._vv, self._met, origin, dest)
+            result = await trip.plan_trip(self._router, self._vv, self._met, origin, dest)
+            return result | {"names": self._names()}
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed(f"route update failed: {err}") from err
 
