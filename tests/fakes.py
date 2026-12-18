@@ -4,7 +4,13 @@ import json
 from email.utils import formatdate
 from pathlib import Path
 
+import aiohttp
 from loader import FIXTURES
+from multidict import CIMultiDict, CIMultiDictProxy
+from yarl import URL
+
+_URL = URL("https://fake.test/")
+_REQ_INFO = aiohttp.RequestInfo(_URL, "GET", CIMultiDictProxy(CIMultiDict()), _URL)
 
 ROUTES = {  # (url substring, WFS layer or None) -> fixture file
     "locationforecast": "met.locationforecast.body",
@@ -32,7 +38,7 @@ class FakeResponse:
 
     def raise_for_status(self):
         if self.status >= 400:
-            raise RuntimeError(f"HTTP {self.status}")
+            raise aiohttp.ClientResponseError(_REQ_INFO, (), status=self.status, message="fake")  # same type real aiohttp raises
 
     async def read(self):
         return self._b
@@ -44,8 +50,10 @@ class FakeResponse:
 class FakeSession:
     def __init__(self):
         self.calls: list[tuple[str, dict, dict]] = []
+        self.bodies: list[dict] = []  # JSON bodies of POST requests
 
     def post(self, url, json=None, headers=None):
+        self.bodies.append(json)
         return self.get(url, params={}, headers=headers)
 
     def get(self, url, params=None, headers=None):

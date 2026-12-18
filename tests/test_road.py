@@ -1,5 +1,6 @@
 import json
 
+import pytest
 from fakes import FakeSession
 from loader import FIXTURES
 from test_weather import _setup
@@ -62,3 +63,21 @@ async def test_one_vegvesen_source_down_keeps_others(hass):
     await _setup(hass, Down())
     assert hass.states.get("sensor.home_road_messages").state == "unavailable"
     assert hass.states.get("weather.home").state != "unavailable"
+
+
+async def test_webcam_http_error_returns_none_and_logs(hass, caplog):
+    from homeassistant.components.camera import async_get_image
+    from homeassistant.exceptions import HomeAssistantError
+
+    class CamDown(FakeSession):
+        def get(self, url, params=None, headers=None):
+            r = super().get(url, params, headers)
+            if "kamera.atlas" in url:
+                r.status = 403
+            return r
+
+    await _setup(hass, CamDown())
+    cam = hass.states.async_all("camera")[0]
+    with pytest.raises(HomeAssistantError):  # HA turns "no image" into this; must not be an unhandled aiohttp error
+        await async_get_image(hass, cam.entity_id)
+    assert "image fetch" in caplog.text and "403" in caplog.text

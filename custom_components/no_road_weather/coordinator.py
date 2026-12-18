@@ -10,6 +10,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry, ConfigSubentry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import slugify
 
 from .api import met, trip, vegvesen
 from .const import (
@@ -95,10 +96,17 @@ class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         d = self._sub.data
         if d.get(CONF_ORIGIN_PLACE):
             return self._place(d[CONF_ORIGIN_PLACE])
-        state = self.hass.states.get(d[CONF_ORIGIN_ENTITY])
-        lat, lon = (state.attributes.get("latitude"), state.attributes.get("longitude")) if state else (None, None)
+        entity = d[CONF_ORIGIN_ENTITY]
+        state = self.hass.states.get(entity)
+        if state is None or state.state in ("unknown", "unavailable"):
+            raise UpdateFailed(f"{entity} has no known position (state: {state.state if state else 'missing'})")
+        lat, lon = state.attributes.get("latitude"), state.attributes.get("longitude")
         if lat is None or lon is None:
-            raise UpdateFailed(f"position of {d[CONF_ORIGIN_ENTITY]} is unknown")
+            # trackers without GPS (router-based) only report a zone name: use that zone's centre ("home" -> zone.home)
+            zone = self.hass.states.get(f"zone.{slugify(state.state)}")
+            if zone is None:
+                raise UpdateFailed(f"{entity} reports '{state.state}' without coordinates and no such zone exists")
+            lat, lon = zone.attributes.get("latitude"), zone.attributes.get("longitude")
         return float(lat), float(lon)
 
     async def _async_update_data(self) -> dict[str, Any]:

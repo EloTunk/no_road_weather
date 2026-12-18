@@ -16,7 +16,7 @@ Custom integration for Home Assistant, **Norway only**. Per place and route you 
 1. Click the first button above (opens the repository in HACS on your Home Assistant), then **Download** and restart Home Assistant. Without the button: HACS → ⋮ → Custom repositories → add `https://github.com/EloTunk/no_road_weather` (type *Integration*).
 2. Click the second button above, or go to Settings → Devices & services → Add integration → **Norway Road & Weather**.
 3. Choose a routing provider:
-   - **OpenRouteService** (recommended): register at openrouteservice.org and paste your own free API key. The key is stored only in the config entry.
+   - **OpenRouteService** (recommended): paste your own free API key (from your HeiGIT/openrouteservice.org account). The integration calls `api.heigit.org`, because the old `api.openrouteservice.org` host was retired in 2026. The key is stored only in the config entry.
    - **OSRM**: your own server URL. The public demo server is for testing only.
 4. On the integration page: **Add place** (name, location, search radius, optional person), then **Add route** (start: saved place *or* a person/tracker, destination: saved place).
 

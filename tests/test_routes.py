@@ -172,3 +172,44 @@ async def test_route_origin_from_person_position(hass):
 async def test_route_unavailable_when_person_position_unknown(hass):
     await _load(hass, _entry(routes=False, extra=[_live("person.ghost")]))
     assert hass.states.get("sensor.live_travel_time_estimate").state == "unavailable"
+
+
+async def test_person_without_gps_uses_home_zone(hass):
+    hass.states.async_set("zone.home", "0", {"latitude": 69.65, "longitude": 18.96})
+    hass.states.async_set("person.knut", "home", {})  # router-based tracker: zone name only
+    await _load(hass, _entry(routes=False, extra=[_live("person.knut")]))
+    assert hass.states.get("sensor.live_travel_time_estimate").state != "unavailable"
+
+
+async def test_ors_error_message_is_surfaced(hass, caplog):
+    class Snap(FakeSession):
+        def get(self, url, params=None, headers=None):
+            r = super().get(url, params, headers)
+            if "v2/directions" in url:
+                r.status, r._b = 404, b'{"error": {"code": 2010, "message": "Could not find routable point within a radius"}}'
+            return r
+
+    await _load(hass, _entry(), Snap())
+    assert hass.states.get("sensor.commute_travel_time_estimate").state == "unavailable"
+    assert "Could not find routable point" in caplog.text
+
+
+async def test_ors_request_widens_snap_radius(hass):
+    session = await _load(hass, _entry())
+    assert session.bodies[0]["radiuses"] == [5000, 5000]
+
+
+async def test_ors_uses_current_host_and_reports_410(hass, caplog):
+    session = await _load(hass, _entry())
+    url = next(c[0] for c in session.calls if "v2/directions" in c[0])
+    assert url == "https://api.heigit.org/openrouteservice/v2/directions/driving-car/geojson"
+
+    class Gone(FakeSession):
+        def get(self, url, params=None, headers=None):
+            r = super().get(url, params, headers)
+            if "v2/directions" in url:
+                r.status = 410
+            return r
+
+    await _load(hass, _entry(), Gone())
+    assert "endpoint has been retired" in caplog.text

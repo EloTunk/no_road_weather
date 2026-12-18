@@ -37,3 +37,6 @@ Update frequency (from timestamps): situations changed within the hour, weather 
 - **Raw Datex II is not needed for v1.** Closures, detours, webcams, weather, and travel times are all reachable through WFS without credentials. T17 stays conditional (e.g. if users want push or full DATEX payloads).
 - Travel-time delay estimate must rely on situations on the route (and the Vegvær prognosis), not on the TravelTime layer.
 - Spike script axis order is fixed in the findings above; `scripts/spike.sh` still uses lat,lon (fix in T6).
+
+## OpenRouteService host change (found 2026-12-18)
+`api.openrouteservice.org` was deprecated on 2026-04-28 and shut down (a user's Home Assistant got `410 Gone` from `/v2/directions/driving-car/geojson`). Per HeiGIT's announcement the replacement is `https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson`; existing API keys work there and the request/response format is stated to be unchanged. The announcement does not say how the key is sent; the client keeps the `Authorization: <key>` header. Not yet confirmed against the live service.

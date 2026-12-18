@@ -16,7 +16,12 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NoRoadW
     rd = entry.runtime_data
 
     def status(c) -> dict[str, Any]:
-        return {"ok": c.last_update_success, "interval_s": c.update_interval.total_seconds() if c.update_interval else None}
+        err = None if c.last_update_success else str(c.last_exception)[:300]  # messages contain no keys or coordinates
+        return {
+            "ok": c.last_update_success,
+            "last_error": err,
+            "interval_s": c.update_interval.total_seconds() if c.update_interval else None,
+        }
 
     return {
         "entry": async_redact_data(dict(entry.data), TO_REDACT),

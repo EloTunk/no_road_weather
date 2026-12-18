@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from .geo import _points, haversine_km
 from .vegvesen import is_active, summarize_situation
 
+SNAP_RADIUS_M = 5000
 DEMO_BASE = "https://router.project-osrm.org"  # demo server: testing only, configure your own for real use
 
 # shortcut: fixed minutes per situation type, a crude guess; replace with data if a better source appears.
@@ -39,7 +40,8 @@ class OsrmClient:
 class OrsClient:
     """OpenRouteService directions (api.openrouteservice.org). Needs the user's own API key; free tier is rate limited."""
 
-    BASE = "https://api.openrouteservice.org"
+    # api.openrouteservice.org was deprecated and shut down in 2026 (answers 410 Gone); existing keys work on api.heigit.org
+    BASE = "https://api.heigit.org/openrouteservice"
     TTL = 600  # seconds; protects the free daily quota when a coordinator polls
 
     def __init__(self, session, user_agent: str, api_key: str, base: str = BASE, profile: str = "driving-car"):
@@ -58,17 +60,30 @@ class OrsClient:
         hit = self._cache.get(key)
         if hit and time.time() - hit[0] < self.TTL:
             return hit[1]
-        body = {"coordinates": [[origin[1], origin[0]], [dest[1], dest[0]]]}
+        # radiuses: ORS default snaps only within 350 m of a road and fails otherwise; a saved place may sit further away
+        body = {"coordinates": [[origin[1], origin[0]], [dest[1], dest[0]]], "radiuses": [SNAP_RADIUS_M, SNAP_RADIUS_M]}
         headers = {"User-Agent": self._ua, "Authorization": self._key, "Content-Type": "application/json"}
         async with self._s.post(f"{self._base}/v2/directions/{self._profile}/geojson", json=body, headers=headers) as r:
+            if r.status == 410:
+                raise RuntimeError("OpenRouteService endpoint has been retired (HTTP 410); update the integration")
             if r.status in (401, 403):
                 raise PermissionError("OpenRouteService rejected the API key")
             if r.status == 429:
                 raise RuntimeError("OpenRouteService rate limit reached")
-            r.raise_for_status()
+            if r.status >= 400:
+                raise RuntimeError(f"OpenRouteService HTTP {r.status}: {await _ors_error(r)}")
             route = parse_ors(await r.json(content_type=None))
         self._cache[key] = (time.time(), route)
         return route
+
+
+async def _ors_error(r) -> str:
+    """ORS explains failures in the body (e.g. 'Could not find routable point'); surface that instead of a bare status."""
+    try:
+        err = (await r.json(content_type=None)).get("error")
+        return str(err.get("message") if isinstance(err, dict) else err)[:200]
+    except Exception:  # noqa: BLE001
+        return "no details"
 
 
 def parse_ors(js: dict) -> dict:
