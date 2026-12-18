@@ -1,0 +1,232 @@
+"""Config flow: one service entry, places as config subentries (optionally tied to a `person`)."""
+
+from __future__ import annotations
+
+from typing import Any
+
+import voluptuous as vol
+from homeassistant.config_entries import (
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+    ConfigSubentryFlow,
+    SubentryFlowResult,
+)
+from homeassistant.const import CONF_NAME
+from homeassistant.core import callback
+from homeassistant.helpers.selector import (
+    EntitySelector,
+    EntitySelectorConfig,
+    LocationSelector,
+    LocationSelectorConfig,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
+    SelectOptionDict,
+    SelectSelector,
+    SelectSelectorConfig,
+    SelectSelectorMode,
+    TextSelector,
+    TextSelectorConfig,
+    TextSelectorType,
+)
+
+from .api.routing import DEMO_BASE
+from .const import (
+    CONF_DESTINATION,
+    CONF_LATITUDE,
+    CONF_LONGITUDE,
+    CONF_ORIGIN_ENTITY,
+    CONF_ORIGIN_PLACE,
+    CONF_ORS_KEY,
+    CONF_OSRM_URL,
+    CONF_PERSON,
+    CONF_PROVIDER,
+    CONF_RADIUS_KM,
+    DEFAULT_RADIUS_KM,
+    DOMAIN,
+    PROVIDER_ORS,
+    PROVIDER_OSRM,
+    SUBENTRY_PLACE,
+    SUBENTRY_ROUTE,
+)
+
+# Norway incl. Svalbard; a sanity check, not a border.
+LAT_RANGE, LON_RANGE = (57.0, 82.0), (3.0, 35.0)
+
+
+def _routing_schema(defaults: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(CONF_PROVIDER, default=defaults.get(CONF_PROVIDER, PROVIDER_ORS)): SelectSelector(
+                SelectSelectorConfig(options=[PROVIDER_ORS, PROVIDER_OSRM], translation_key="provider", mode=SelectSelectorMode.DROPDOWN)
+            ),
+            vol.Optional(CONF_ORS_KEY, default=defaults.get(CONF_ORS_KEY, "")): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            ),
+            vol.Optional(CONF_OSRM_URL, default=defaults.get(CONF_OSRM_URL, DEMO_BASE)): str,
+        }
+    )
+
+
+def _routing_errors(data: dict[str, Any]) -> dict[str, str]:
+    if data[CONF_PROVIDER] == PROVIDER_ORS and not data.get(CONF_ORS_KEY, "").strip():
+        return {CONF_ORS_KEY: "key_required"}
+    if data[CONF_PROVIDER] == PROVIDER_OSRM and not data.get(CONF_OSRM_URL, "").startswith(("http://", "https://")):
+        return {CONF_OSRM_URL: "invalid_url"}
+    return {}
+
+
+class NoRoadWeatherConfigFlow(ConfigFlow, domain=DOMAIN):
+    VERSION = 1
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _routing_errors(user_input)
+            if not errors:
+                return self.async_create_entry(title="Norway Road & Weather", data=_clean(user_input))
+        return self.async_show_form(step_id="user", data_schema=_routing_schema(user_input or {}), errors=errors)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        entry = self._get_reconfigure_entry()
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            errors = _routing_errors(user_input)
+            if not errors:
+                return self.async_update_reload_and_abort(entry, data=_clean(user_input))
+        return self.async_show_form(step_id="reconfigure", data_schema=_routing_schema(user_input or entry.data), errors=errors)
+
+    @classmethod
+    @callback
+    def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
+        return {SUBENTRY_PLACE: PlaceSubentryFlow, SUBENTRY_ROUTE: RouteSubentryFlow}
+
+
+def _clean(data: dict[str, Any]) -> dict[str, Any]:
+    """Keep only the fields of the chosen provider (never store an unused key)."""
+    if data[CONF_PROVIDER] == PROVIDER_ORS:
+        return {CONF_PROVIDER: PROVIDER_ORS, CONF_ORS_KEY: data[CONF_ORS_KEY].strip()}
+    return {CONF_PROVIDER: PROVIDER_OSRM, CONF_OSRM_URL: data[CONF_OSRM_URL].strip()}
+
+
+def in_norway(lat: float, lon: float) -> bool:
+    return LAT_RANGE[0] <= lat <= LAT_RANGE[1] and LON_RANGE[0] <= lon <= LON_RANGE[1]
+
+
+class PlaceSubentryFlow(ConfigSubentryFlow):
+    """Add or edit a place (name, coordinates, radius, optional person)."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._form("user", user_input)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._form("reconfigure", user_input)
+
+    async def _form(self, step_id: str, user_input: dict[str, Any] | None) -> SubentryFlowResult:
+        entry = self._get_entry()
+        current = self._get_reconfigure_subentry().data if step_id == "reconfigure" else {}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = user_input[CONF_NAME].strip()
+            loc = user_input["location"]
+            lat, lon = float(loc["latitude"]), float(loc["longitude"])
+            own_id = self._get_reconfigure_subentry().subentry_id if step_id == "reconfigure" else None
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            elif any(s.title.casefold() == name.casefold() and s.subentry_id != own_id for s in entry.subentries.values()):
+                errors[CONF_NAME] = "name_exists"
+            elif not in_norway(lat, lon):
+                errors["location"] = "outside_norway"
+            else:
+                data = {
+                    CONF_LATITUDE: lat,
+                    CONF_LONGITUDE: lon,
+                    CONF_RADIUS_KM: float(user_input[CONF_RADIUS_KM]),
+                    CONF_PERSON: user_input.get(CONF_PERSON),
+                }
+                if step_id == "reconfigure":
+                    return self.async_update_and_abort(entry, self._get_reconfigure_subentry(), title=name, data=data)
+                return self.async_create_entry(title=name, data=data)
+
+        default_loc = {
+            "latitude": current.get(CONF_LATITUDE, self.hass.config.latitude),
+            "longitude": current.get(CONF_LONGITUDE, self.hass.config.longitude),
+        }
+        person = current.get(CONF_PERSON)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=(user_input or {}).get(CONF_NAME, self._title(step_id))): str,
+                vol.Required("location", default=default_loc): LocationSelector(LocationSelectorConfig(radius=False)),
+                vol.Required(CONF_RADIUS_KM, default=current.get(CONF_RADIUS_KM, DEFAULT_RADIUS_KM)): NumberSelector(
+                    NumberSelectorConfig(min=1, max=50, step=1, unit_of_measurement="km", mode=NumberSelectorMode.BOX)
+                ),
+                vol.Optional(CONF_PERSON, description={"suggested_value": person}): EntitySelector(EntitySelectorConfig(domain="person")),
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+    def _title(self, step_id: str) -> str:
+        return self._get_reconfigure_subentry().title if step_id == "reconfigure" else ""
+
+
+class RouteSubentryFlow(ConfigSubentryFlow):
+    """A saved route: origin (a saved place or a person/tracker's live position) to a saved place."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._form("user", user_input)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._form("reconfigure", user_input)
+
+    async def _form(self, step_id: str, user_input: dict[str, Any] | None) -> SubentryFlowResult:
+        entry = self._get_entry()
+        places = [
+            SelectOptionDict(value=s.subentry_id, label=s.title) for s in entry.subentries.values() if s.subentry_type == SUBENTRY_PLACE
+        ]
+        if not places:
+            return self.async_abort(reason="no_places")
+        reconf = self._get_reconfigure_subentry() if step_id == "reconfigure" else None
+        current = reconf.data if reconf else {}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name = user_input[CONF_NAME].strip()
+            origin_place, origin_entity = user_input.get(CONF_ORIGIN_PLACE), user_input.get(CONF_ORIGIN_ENTITY)
+            dest = user_input[CONF_DESTINATION]
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            elif any(
+                s.title.casefold() == name.casefold()
+                and s.subentry_type == SUBENTRY_ROUTE
+                and (not reconf or s.subentry_id != reconf.subentry_id)
+                for s in entry.subentries.values()
+            ):
+                errors[CONF_NAME] = "name_exists"
+            elif bool(origin_place) == bool(origin_entity):
+                errors["base"] = "one_origin"
+            elif origin_place == dest:
+                errors["base"] = "same_place"
+            else:
+                data = {
+                    CONF_ORIGIN_PLACE: origin_place,
+                    CONF_ORIGIN_ENTITY: origin_entity,
+                    CONF_DESTINATION: dest,
+                    CONF_PERSON: user_input.get(CONF_PERSON),
+                }
+                if reconf:
+                    return self.async_update_and_abort(entry, reconf, title=name, data=data)
+                return self.async_create_entry(title=name, data=data)
+        sel = SelectSelector(SelectSelectorConfig(options=places, mode=SelectSelectorMode.DROPDOWN))
+        tracker = EntitySelector(EntitySelectorConfig(domain=["person", "device_tracker"]))
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=(user_input or {}).get(CONF_NAME, reconf.title if reconf else "")): str,
+                vol.Optional(CONF_ORIGIN_PLACE, description={"suggested_value": current.get(CONF_ORIGIN_PLACE)}): sel,
+                vol.Optional(CONF_ORIGIN_ENTITY, description={"suggested_value": current.get(CONF_ORIGIN_ENTITY)}): tracker,
+                vol.Required(CONF_DESTINATION, description={"suggested_value": current.get(CONF_DESTINATION)}): sel,
+                vol.Optional(CONF_PERSON, description={"suggested_value": current.get(CONF_PERSON)}): EntitySelector(
+                    EntitySelectorConfig(domain="person")
+                ),
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

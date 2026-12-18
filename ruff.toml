@@ -1,0 +1,5 @@
+line-length = 140
+target-version = "py313"
+[lint]
+select = ["E", "F", "I", "UP", "B", "ASYNC"]
+ignore = ["E402"]  # tests/devserver load the api package by path first

@@ -1,0 +1,16 @@
+datex_3_1:Cctv
+datex_3_1:CctvSimple
+datex_3_1:CctvSimple_v2
+datex_3_1:CctvStatus
+datex_3_1:ForecastPointData
+datex_3_1:ForecastPointSimple
+datex_3_1:ForecastPointSimple_v2
+datex_3_1:Situation
+datex_3_1:SituationSimple
+datex_3_1:SituationSimple_v2
+datex_3_1:TravelTime
+datex_3_1:TravelTimeSimple
+datex_3_1:TravelTimeSimple_v2
+datex_3_1:WeatherData
+datex_3_1:WeatherSimple
+datex_3_1:WeatherSimple_v2

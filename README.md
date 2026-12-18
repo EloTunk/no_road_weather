@@ -1,0 +1,43 @@
+# Norway Road & Weather (Home Assistant)
+
+Custom integration for Home Assistant, **Norway only**. Per place and route you get:
+
+- **Weather** from MET Norway: forecast (hourly, daily), current conditions from the 2-hour radar nowcast, precipitation sensors, and weather warnings (MetAlerts).
+- **Road information** from Statens vegvesen: active road messages (closures, detours, roadworks), a "road closure nearby" sensor, road weather stations (road/air temperature), a road-condition forecast (slip risk), and public **webcams**.
+- **Travel time** between saved places (or a person's live position), with closures and roadworks on the route, a "route blocked" sensor, and the forecast along the route and at arrival.
+- Service `no_road_weather.estimate_trip` for ad-hoc A→B estimates (returns a response).
+
+> The travel time is an **estimate**: the routing provider's normal driving time plus fixed allowances for roadworks/traffic lights on the route. It uses no live traffic. A closure on the route is reported as *Route blocked*; the routing provider does not know about closures, so it does not suggest a detour.
+
+## Install
+1. HACS → Custom repositories → add `https://github.com/EloTunk/no_road_weather` (type *Integration*), install, restart Home Assistant.
+2. Settings → Devices & services → Add integration → **Norway Road & Weather**.
+3. Choose a routing provider:
+   - **OpenRouteService** (recommended): register at openrouteservice.org and paste your own free API key. The key is stored only in the config entry.
+   - **OSRM**: your own server URL. The public demo server is for testing only.
+4. On the integration page: **Add place** (name, location, search radius, optional person), then **Add route** (start: saved place *or* a person/tracker, destination: saved place).
+
+## Entities (per place / route)
+Place: `weather`, precipitation rate and next 2 h, road messages, closure nearby, weather warning, road surface and station air temperature, road-condition forecast, up to 5 webcams.
+Route: travel time, estimated delay, distance, weather at arrival (attributes: weather along the route), route blocked.
+
+## Data sources and credit
+- **Data fra Statens vegvesen** — open data, Norwegian licence. Messages are shown exactly as published (Norwegian) and are never translated or altered.
+- Weather data from **MET Norway**, licensed CC BY 4.0. This project is not affiliated with Yr or NRK.
+- Routes: OpenRouteService (or your OSRM server), OpenStreetMap data.
+
+## Privacy and limits
+- MET and Vegvesen receive your places' coordinates (and your IP address) in requests. Routing providers receive route start/end coordinates; a person-based start sends that person's position to the provider.
+- Requests follow MET's terms: identifying User-Agent, coordinates truncated to 4 decimals, no requests before `Expires`, jittered schedules, MetAlerts polled at most every 12 minutes.
+- Routes are refreshed about every 10 minutes and cached ~100 m / 10 min to protect the OpenRouteService free quota.
+- Webcam set is fixed when the integration loads; reload it to pick up changes.
+
+## Development
+```
+python -m venv .venv && .venv/bin/pip install -r requirements_test.txt
+.venv/bin/pytest -q            # offline tests (recorded fixtures in tests/fixtures)
+.venv/bin/ruff check . && .venv/bin/ruff format --check .
+python -m tools.devserver --offline      # browser test page, no Home Assistant needed
+ORS_API_KEY=... python -m tools.devserver --provider ors   # live
+```
+`custom_components/no_road_weather/api/` has no Home Assistant imports so it can be exercised on its own. API notes: `docs/apis.md`.

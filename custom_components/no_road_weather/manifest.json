@@ -1,0 +1,13 @@
+{
+  "domain": "no_road_weather",
+  "name": "Norway Road & Weather",
+  "codeowners": [],
+  "config_flow": true,
+  "documentation": "https://github.com/EloTunk/no_road_weather",
+  "integration_type": "service",
+  "iot_class": "cloud_polling",
+  "issue_tracker": "https://github.com/EloTunk/no_road_weather/issues",
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "0.0.1"
+}

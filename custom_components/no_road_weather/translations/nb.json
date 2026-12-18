@@ -1,0 +1,137 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Norge vei og vær",
+        "description": "Vær fra MET Norway og veiinformasjon fra Statens vegvesen. Ruter beregnes med leverandøren under; OpenRouteService krever din egen gratis API-nøkkel (openrouteservice.org). Offentlig OSRM-demo er kun for testing.",
+        "data": {
+          "provider": "Ruteleverandør",
+          "ors_api_key": "API-nøkkel for OpenRouteService",
+          "osrm_url": "OSRM-adresse"
+        }
+      },
+      "reconfigure": {
+        "title": "Ruteleverandør",
+        "data": {
+          "provider": "Ruteleverandør",
+          "ors_api_key": "API-nøkkel for OpenRouteService",
+          "osrm_url": "OSRM-adresse"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Er allerede konfigurert. Legg til steder i den eksisterende oppføringen.",
+      "reconfigure_successful": "Innstillingene er oppdatert."
+    },
+    "error": {
+      "key_required": "Skriv inn API-nøkkelen din for OpenRouteService.",
+      "invalid_url": "Skriv inn en adresse som starter med http:// eller https://."
+    }
+  },
+  "config_subentries": {
+    "place": {
+      "initiate_flow": {
+        "user": "Legg til sted",
+        "reconfigure": "Endre sted"
+      },
+      "entry_type": "Sted",
+      "step": {
+        "user": {
+          "title": "Legg til sted",
+          "data": {
+            "name": "Navn",
+            "location": "Posisjon",
+            "radius_km": "Søkeradius",
+            "person": "Person (valgfritt)"
+          },
+          "data_description": {
+            "radius_km": "Hvor langt fra stedet det skal letes etter trafikkmeldinger og webkameraer.",
+            "person": "Knytt stedet til en person, f.eks. for personens ruter."
+          }
+        },
+        "reconfigure": {
+          "title": "Endre sted",
+          "data": {
+            "name": "Navn",
+            "location": "Posisjon",
+            "radius_km": "Søkeradius",
+            "person": "Person (valgfritt)"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Skriv inn et navn.",
+        "name_exists": "Et sted med dette navnet finnes allerede.",
+        "outside_norway": "Posisjonen er utenfor Norge."
+      },
+      "abort": {
+        "reconfigure_successful": "Stedet er oppdatert.",
+        "no_places": "Legg til et sted først; ruter kobler sammen lagrede steder."
+      }
+    },
+    "route": {
+      "initiate_flow": {
+        "user": "Legg til rute",
+        "reconfigure": "Endre rute"
+      },
+      "entry_type": "Rute",
+      "step": {
+        "user": {
+          "title": "Legg til rute",
+          "description": "Velg enten et lagret sted eller en person/sporing (levende posisjon) som start.",
+          "data": {
+            "name": "Navn",
+            "origin_place": "Start: lagret sted",
+            "origin_entity": "Start: person eller sporing",
+            "destination": "Reisemål",
+            "person": "Person (valgfritt)"
+          }
+        },
+        "reconfigure": {
+          "title": "Endre rute",
+          "data": {
+            "name": "Navn",
+            "origin_place": "Start: lagret sted",
+            "origin_entity": "Start: person eller sporing",
+            "destination": "Reisemål",
+            "person": "Person (valgfritt)"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Skriv inn et navn.",
+        "name_exists": "En rute med dette navnet finnes allerede.",
+        "one_origin": "Velg nøyaktig én start: et lagret sted eller en person/sporing.",
+        "same_place": "Start og reisemål er samme sted."
+      },
+      "abort": {
+        "no_places": "Legg til et sted først; ruter kobler sammen lagrede steder.",
+        "reconfigure_successful": "Ruten er oppdatert."
+      }
+    }
+  },
+  "selector": {
+    "provider": {
+      "options": {
+        "ors": "OpenRouteService (API key)",
+        "osrm": "OSRM (own server or demo)"
+      }
+    }
+  },
+  "services": {
+    "estimate_trip": {
+      "name": "Beregn reise",
+      "description": "Beregn reisetid mellom to posisjoner, med trafikkmeldinger langs ruten og vær underveis. Krever en ruteleverandør.",
+      "fields": {
+        "origin": {
+          "name": "Start",
+          "description": "Startposisjon."
+        },
+        "destination": {
+          "name": "Reisemål",
+          "description": "Sluttposisjon."
+        }
+      }
+    }
+  }
+}

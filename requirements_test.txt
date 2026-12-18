@@ -1,0 +1,6 @@
+pytest
+pytest-asyncio
+ruff
+homeassistant
+pytest-homeassistant-custom-component
+PyTurboJPEG==1.8.3

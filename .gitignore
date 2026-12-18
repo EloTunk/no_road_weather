@@ -1,0 +1,75 @@
+# Secrets and local data: never committed (ORS API key etc. live in Home Assistant's config entry, but guard against strays)
+/secrets/
+*.pem
+*.key
+.env
+.env.*
+!.env.example
+
+# Stray ssh key files (never commit keys)
+ssh-keygen*
+id_ed25519*
+id_rsa*
+
+# Assistant (Claude Code): local settings and scratch, not project files
+/.claude/
+graphify-out/
+
+# ---------------------------------------------------------------------------
+# Python
+# ---------------------------------------------------------------------------
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+*.egg
+.eggs/
+wheels/
+.installed.cfg
+MANIFEST
+
+# Environments
+.venv/
+venv/
+env/
+ENV/
+
+# Tests, coverage, linters
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+coverage.xml
+.hypothesis/
+.tox/
+.nox/
+.ruff_cache/
+.mypy_cache/
+
+# Logs and backups
+*.log
+*.bak
+
+# ---------------------------------------------------------------------------
+# Editors and operating systems
+# ---------------------------------------------------------------------------
+.idea/
+.vscode/
+*.swp
+tempCodeRunnerFile.py
+
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+.Spotlight-V100
+.Trashes
+.fseventsd
+.TemporaryItems
+*.icloud
+Icon
+
+# Windows
+[Tt]humbs.db
+Desktop.ini

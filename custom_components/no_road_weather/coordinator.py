@@ -1,0 +1,109 @@
+"""Per-place data coordinators. Intervals carry a random offset so requests never line up on the hour (MET ToS)."""
+
+from __future__ import annotations
+
+import logging
+import random
+from datetime import timedelta
+from typing import Any
+
+from homeassistant.config_entries import ConfigEntry, ConfigSubentry
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+
+from .api import met, trip, vegvesen
+from .const import (
+    CONF_DESTINATION,
+    CONF_LATITUDE,
+    CONF_LONGITUDE,
+    CONF_ORIGIN_ENTITY,
+    CONF_ORIGIN_PLACE,
+    CONF_RADIUS_KM,
+    DEFAULT_RADIUS_KM,
+    DOMAIN,
+)
+
+_LOGGER = logging.getLogger(__name__)
+
+
+def _jitter(minutes: int) -> timedelta:
+    return timedelta(minutes=minutes, seconds=random.randint(0, 120))
+
+
+class MetCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Forecast (every ~30 min) or nowcast (every ~5 min) for one place."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, client: met.MetClient, kind: str) -> None:
+        minutes = {"forecast": 30, "nowcast": 5, "alerts": 12}[kind]  # MetAlerts ToS: poll no more often than every 10 min
+        super().__init__(hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} {kind} {subentry.title}", update_interval=_jitter(minutes))
+        self._client, self._kind = client, kind
+        self._lat, self._lon = subentry.data[CONF_LATITUDE], subentry.data[CONF_LONGITUDE]
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        try:
+            if self._kind == "forecast":
+                return {"rows": met.parse_forecast(await self._client.forecast(self._lat, self._lon))}
+            if self._kind == "alerts":
+                return {"alerts": met.parse_alerts(await self._client.alerts(self._lat, self._lon))}
+            return met.parse_nowcast(await self._client.nowcast(self._lat, self._lon))
+        except Exception as err:  # noqa: BLE001 - any failure leaves entities unavailable, not the entry
+            raise UpdateFailed(f"{self._kind} update failed: {err}") from err
+
+
+class VegvesenCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Data fra Statens vegvesen for one place: situations, road weather + road-condition forecast, or webcams."""
+
+    INTERVALS = {"situations": 5, "roadweather": 10, "cameras": 60}
+
+    def __init__(
+        self, hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, client: vegvesen.VegvesenClient, kind: str
+    ) -> None:
+        super().__init__(
+            hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} {kind} {subentry.title}", update_interval=_jitter(self.INTERVALS[kind])
+        )
+        self._client, self._kind = client, kind
+        self._lat, self._lon = subentry.data[CONF_LATITUDE], subentry.data[CONF_LONGITUDE]
+        self._radius = subentry.data.get(CONF_RADIUS_KM, DEFAULT_RADIUS_KM)
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        lat, lon, c = self._lat, self._lon, self._client
+        try:
+            if self._kind == "situations":
+                return {"items": vegvesen.parse_situations(await c.situations(lat, lon, self._radius), lat, lon)}
+            if self._kind == "cameras":
+                return {"items": vegvesen.parse_cameras(await c.cameras(lat, lon, self._radius), lat, lon)}
+            stations = vegvesen.parse_weather(await c.weather(lat, lon, max(self._radius, 30)), lat, lon)
+            return {"stations": stations, "prognosis": vegvesen.parse_prognosis(await c.prognosis(lat, lon))}
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed(f"{self._kind} update failed: {err}") from err
+
+
+class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Trip estimate for a saved route: duration, delay allowance, closures on the route, weather along it."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, router, vv, met_client) -> None:
+        super().__init__(hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} route {subentry.title}", update_interval=_jitter(10))
+        self._entry, self._sub, self._router, self._vv, self._met = entry, subentry, router, vv, met_client
+
+    def _place(self, subentry_id: str) -> tuple[float, float]:
+        sub = self._entry.subentries.get(subentry_id)
+        if sub is None:
+            raise UpdateFailed("a saved place used by this route no longer exists")
+        return sub.data[CONF_LATITUDE], sub.data[CONF_LONGITUDE]
+
+    def _origin(self) -> tuple[float, float]:
+        d = self._sub.data
+        if d.get(CONF_ORIGIN_PLACE):
+            return self._place(d[CONF_ORIGIN_PLACE])
+        state = self.hass.states.get(d[CONF_ORIGIN_ENTITY])
+        lat, lon = (state.attributes.get("latitude"), state.attributes.get("longitude")) if state else (None, None)
+        if lat is None or lon is None:
+            raise UpdateFailed(f"position of {d[CONF_ORIGIN_ENTITY]} is unknown")
+        return float(lat), float(lon)
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        origin, dest = self._origin(), self._place(self._sub.data[CONF_DESTINATION])
+        try:
+            return await trip.plan_trip(self._router, self._vv, self._met, origin, dest)
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed(f"route update failed: {err}") from err

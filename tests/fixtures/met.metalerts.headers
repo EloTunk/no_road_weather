@@ -1,0 +1,21 @@
+HTTP/1.1 200 Connection Established
+
+HTTP/1.1 200 OK
+Server: nginx/1.28.3
+Date: Fri, 18 Dec 2026 19:09:37 GMT
+Content-Type: application/json;charset=UTF-8
+Content-Length: 103
+Connection: keep-alive
+Content-Encoding: gzip
+Last-Modified: Fri, 18 Dec 2026 19:09:37 GMT
+Expires: Fri, 18 Dec 2026 19:11:05 GMT
+Vary: Accept, Accept-Encoding
+X-Backend-Host: b_157_249_79_168
+Access-Control-Allow-Origin: *
+Access-Control-Allow-Methods: GET
+Access-Control-Allow-Headers: Origin
+X-Varnish: 1390610892
+Age: 0
+Via: 1.1 dalton-a (Varnish/7.7)
+Accept-Ranges: bytes
+

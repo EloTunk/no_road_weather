@@ -1,0 +1,63 @@
+"""Fake aiohttp session serving recorded fixtures; lets the real clients run offline (tests and `devserver --offline`)."""
+
+import json
+from email.utils import formatdate
+from pathlib import Path
+
+from loader import FIXTURES
+
+ROUTES = {  # (url substring, WFS layer or None) -> fixture file
+    "locationforecast": "met.locationforecast.body",
+    "nowcast": "met.nowcast.body",
+    "metalerts": "met.metalerts.body",
+    "SituationSimple_v2": "wfs.SituationSimple_v2.tromso.json",
+    "CctvSimple_v2": "wfs.CctvSimple_v2.tromso.json",
+    "WeatherSimple_v2": "wfs.WeatherSimple_v2.tromso.json",
+    "TravelTimeSimple_v2": "wfs.TravelTimeSimple_v2.tromso.json",
+    "vv_road_prognosis_V2": "wfs.vv_road_prognosis_V2.tromso.json",
+    "route/v1/driving": "osrm.route.body",
+    "v2/directions": "ors.route.synthetic.json",  # hand-written from the documented format, NOT a recording
+}
+
+
+class FakeResponse:
+    def __init__(self, body: bytes, status=200, headers=None):
+        self._b, self.status, self.headers = body, status, headers or {}
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *a):
+        return False
+
+    def raise_for_status(self):
+        if self.status >= 400:
+            raise RuntimeError(f"HTTP {self.status}")
+
+    async def read(self):
+        return self._b
+
+    async def json(self, content_type=None):
+        return json.loads(self._b)
+
+
+class FakeSession:
+    def __init__(self):
+        self.calls: list[tuple[str, dict, dict]] = []
+
+    def post(self, url, json=None, headers=None):
+        return self.get(url, params={}, headers=headers)
+
+    def get(self, url, params=None, headers=None):
+        params = params or {}
+        self.calls.append((url, dict(params), dict(headers or {})))
+        if "kamera.atlas" in url:
+            return FakeResponse(b"\xff\xd8\xff\xe0fake-jpeg")
+        key = f"{url} {params.get('typeNames', '')}"
+        for k, fixture in ROUTES.items():
+            if k in key:
+                return FakeResponse(
+                    Path(FIXTURES / fixture).read_bytes(),
+                    headers={"Expires": formatdate(usegmt=True, timeval=__import__("time").time() + 600)},
+                )
+        return FakeResponse(b"{}", status=404)

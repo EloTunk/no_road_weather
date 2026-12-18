@@ -1,0 +1,137 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Norway Road & Weather",
+        "description": "Weather from MET Norway and road information from Statens vegvesen. Routes are calculated with the provider below; OpenRouteService needs your own free API key (openrouteservice.org). The OSRM public demo is for testing only.",
+        "data": {
+          "provider": "Routing provider",
+          "ors_api_key": "OpenRouteService API key",
+          "osrm_url": "OSRM base URL"
+        }
+      },
+      "reconfigure": {
+        "title": "Routing provider",
+        "data": {
+          "provider": "Routing provider",
+          "ors_api_key": "OpenRouteService API key",
+          "osrm_url": "OSRM base URL"
+        }
+      }
+    },
+    "abort": {
+      "single_instance_allowed": "Already configured. Add places to the existing entry.",
+      "reconfigure_successful": "Settings updated."
+    },
+    "error": {
+      "key_required": "Enter your OpenRouteService API key.",
+      "invalid_url": "Enter a URL starting with http:// or https://."
+    }
+  },
+  "config_subentries": {
+    "place": {
+      "initiate_flow": {
+        "user": "Add place",
+        "reconfigure": "Edit place"
+      },
+      "entry_type": "Place",
+      "step": {
+        "user": {
+          "title": "Add place",
+          "data": {
+            "name": "Name",
+            "location": "Location",
+            "radius_km": "Search radius",
+            "person": "Person (optional)"
+          },
+          "data_description": {
+            "radius_km": "How far from the place to look for road messages and webcams.",
+            "person": "Associate the place with a person, e.g. for their routes."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit place",
+          "data": {
+            "name": "Name",
+            "location": "Location",
+            "radius_km": "Search radius",
+            "person": "Person (optional)"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Enter a name.",
+        "name_exists": "A place with this name already exists.",
+        "outside_norway": "The location is outside Norway."
+      },
+      "abort": {
+        "reconfigure_successful": "Place updated.",
+        "no_places": "Add a place first; routes connect saved places."
+      }
+    },
+    "route": {
+      "initiate_flow": {
+        "user": "Add route",
+        "reconfigure": "Edit route"
+      },
+      "entry_type": "Route",
+      "step": {
+        "user": {
+          "title": "Add route",
+          "description": "Pick either a saved place or a person/tracker (live position) as the start.",
+          "data": {
+            "name": "Name",
+            "origin_place": "Start: saved place",
+            "origin_entity": "Start: person or tracker",
+            "destination": "Destination",
+            "person": "Person (optional)"
+          }
+        },
+        "reconfigure": {
+          "title": "Edit route",
+          "data": {
+            "name": "Name",
+            "origin_place": "Start: saved place",
+            "origin_entity": "Start: person or tracker",
+            "destination": "Destination",
+            "person": "Person (optional)"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Enter a name.",
+        "name_exists": "A route with this name already exists.",
+        "one_origin": "Choose exactly one start: a saved place or a person/tracker.",
+        "same_place": "Start and destination are the same place."
+      },
+      "abort": {
+        "no_places": "Add a place first; routes connect saved places.",
+        "reconfigure_successful": "Route updated."
+      }
+    }
+  },
+  "selector": {
+    "provider": {
+      "options": {
+        "ors": "OpenRouteService (API key)",
+        "osrm": "OSRM (own server or demo)"
+      }
+    }
+  },
+  "services": {
+    "estimate_trip": {
+      "name": "Estimate trip",
+      "description": "Estimate travel time between two positions, with road situations on the route and weather along it. Needs a routing provider.",
+      "fields": {
+        "origin": {
+          "name": "Origin",
+          "description": "Start position."
+        },
+        "destination": {
+          "name": "Destination",
+          "description": "End position."
+        }
+      }
+    }
+  }
+}

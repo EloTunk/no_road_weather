@@ -1,0 +1,46 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>NO Road &amp; Weather dev</title>
+<style>
+body{font:14px system-ui,sans-serif;margin:1.5rem;max-width:1100px}
+fieldset{display:flex;gap:.8rem;align-items:end;flex-wrap:wrap}label{display:flex;flex-direction:column;font-size:12px}
+section{margin:1rem 0;padding:.8rem;border:1px solid #ccc;border-radius:6px}h2{margin:0 0 .5rem;font-size:15px}
+.closed{background:#fde8e8;border-left:4px solid #c00;padding:.3rem .5rem;margin:.3rem 0}.item{padding:.3rem .5rem;margin:.3rem 0;border-left:4px solid #bbb}
+.err{color:#b00}table{border-collapse:collapse}td,th{padding:2px 8px;text-align:left;border-bottom:1px solid #eee}img{max-width:260px;margin:4px;border-radius:4px}
+footer{color:#666;font-size:12px}
+</style>
+<h1>NO Road &amp; Weather — dev</h1>
+<form id=f><fieldset><legend>Place</legend>
+<label>Latitude<input name=lat value="69.6492" size=9></label>
+<label>Longitude<input name=lon value="18.9553" size=9></label>
+<label>Radius km<input name=radius value="10" size=4></label>
+<button>Fetch</button></fieldset></form>
+<form id=rf><fieldset><legend>Route</legend>
+<label>From (lat,lon)<input name=from value="69.6492,18.9553" size=18></label>
+<label>To (lat,lon)<input name=to value="69.6804,19.2273" size=18></label>
+<button>Estimate</button></fieldset></form><div id=route></div>
+<div id=out></div><footer id=attr></footer>
+<script>
+const $=s=>document.querySelector(s), esc=t=>String(t??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const sec=(t,b)=>`<section><h2>${t}</h2>${b}</section>`;
+const tbl=rows=>rows.length?`<table><tr>${Object.keys(rows[0]).map(k=>`<th>${esc(k)}</th>`).join('')}</tr>${rows.map(r=>`<tr>${Object.values(r).map(v=>`<td>${esc(typeof v==='object'?JSON.stringify(v):v)}</td>`).join('')}</tr>`).join('')}</table>`:'<i>none</i>';
+const guard=(d,fn)=>d&&d.error?`<span class=err>${esc(d.error)}</span>`:fn(d);
+async function load(e){e&&e.preventDefault();$('#out').textContent='Loading…';
+ const r=await fetch('/api/all?'+new URLSearchParams(new FormData($('#f')))), d=await r.json();
+ if(d.error){$('#out').innerHTML=`<span class=err>${esc(d.error)}</span>`;return}
+ $('#out').innerHTML=
+ sec('Nowcast (2 h)',guard(d.nowcast,n=>tbl([n])))+
+ sec('Alerts (MetAlerts)',guard(d.alerts,a=>a.length?tbl(a):'<i>no active warnings</i>'))+
+ sec('Situations (active only; Norwegian text verbatim)',guard(d.situations,s=>s.length?s.map(x=>`<div class="${x.closed?'closed':'item'}"><b>${x.closed?'STENGT ':''}${x.detour?'OMKJØRING ':''}${esc(x.road)}</b> · ${esc(x.severity)} · ${x.distance_km?.toFixed(1)} km<br>${esc(x.description)}<br><small>${esc(x.location)}</small></div>`).join(''):'<i>none</i>'))+
+ sec('Road-condition forecast (Vegvær)',guard(d.prognosis,tbl))+
+ sec('Road weather stations',guard(d.weather,tbl))+
+ sec('Webcams',guard(d.cameras,c=>c.length?c.map(x=>`<figure style="display:inline-block;margin:0"><img loading=lazy src="${esc(x.image_url)}" alt=""><figcaption>${esc(x.name)} → ${esc(x.direction)} (${x.road}, ${x.distance_km?.toFixed(1)} km)</figcaption></figure>`).join(''):'<i>none in radius</i>'))+
+ sec('Forecast (24 h)',guard(d.forecast,tbl));
+ $('#attr').textContent=d.attribution.join(' · ');}
+async function loadRoute(e){e.preventDefault();$('#route').textContent='Loading…';
+ const r=await fetch('/api/route?'+new URLSearchParams(new FormData($('#rf')))), d=await r.json();
+ if(d.error){$('#route').innerHTML=`<span class=err>${esc(d.error)}</span>`;return}
+ const x=d.estimate, m=s=>Math.round(s/60)+' min';
+ $('#route').innerHTML=sec('Route estimate',`<div class="${x.blocked?'closed':'item'}"><b>${m(x.estimated_duration_s)}</b> (base ${m(x.base_duration_s)} + ${m(x.estimated_delay_s)}) · ${x.distance_km} km${x.blocked?' · <b>BLOCKED by closure</b><br>'+x.closures.map(esc).join('<br>'):''}<br><small>${esc(x.note)}</small></div>`+
+  d.situations.map(s=>`<div class="${s.closed?'closed':'item'}"><b>${esc(s.road)}</b> ${esc(s.description)}</div>`).join(''))+
+  sec('Weather along route',tbl(d.weather_along_route.map(w=>({eta:w.eta.slice(11,16),lat:w.lat,lon:w.lon,temp:w.forecast.temperature,symbol:w.forecast.symbol,precip:w.forecast.precipitation,wind:w.forecast.wind_speed}))));}
+$('#f').addEventListener('submit',load);$('#rf').addEventListener('submit',loadRoute);load();
+</script></html>

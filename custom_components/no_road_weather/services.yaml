@@ -1,0 +1,12 @@
+estimate_trip:
+  fields:
+    origin:
+      required: true
+      selector:
+        location:
+          radius: false
+    destination:
+      required: true
+      selector:
+        location:
+          radius: false
