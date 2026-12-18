@@ -12,7 +12,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import slugify
 
-from .api import met, trip, vegvesen
+from .api import met, trip, vegvesen, windy
 from .const import (
     CONF_DESTINATION,
     CONF_LATITUDE,
@@ -115,3 +115,19 @@ class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             return await trip.plan_trip(self._router, self._vv, self._met, origin, dest)
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed(f"route update failed: {err}") from err
+
+
+class WindyCoordinator(DataUpdateCoordinator[dict[str, Any]]):
+    """Webcams near a place from Windy. Image URLs expire after ~10 minutes (free tier), so refresh every ~8."""
+
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, client: windy.WindyClient) -> None:
+        super().__init__(hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} windy {subentry.title}", update_interval=_jitter(8))
+        self._client = client
+        self._lat, self._lon = subentry.data[CONF_LATITUDE], subentry.data[CONF_LONGITUDE]
+        self._radius = subentry.data.get(CONF_RADIUS_KM, DEFAULT_RADIUS_KM)
+
+    async def _async_update_data(self) -> dict[str, Any]:
+        try:
+            return {"items": windy.parse_windy(await self._client.nearby(self._lat, self._lon, self._radius), self._lat, self._lon)}
+        except Exception as err:  # noqa: BLE001
+            raise UpdateFailed(f"windy update failed: {err}") from err

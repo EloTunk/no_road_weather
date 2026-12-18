@@ -1,7 +1,7 @@
 """Constants shared by the integration and the API layer."""
 
 DOMAIN = "no_road_weather"
-VERSION = "0.0.3"
+VERSION = "0.0.4"
 # Repo URL, no personal data (MET requires an identifying User-Agent).
 USER_AGENT = f"no_road_weather/{VERSION} github.com/EloTunk/no_road_weather"
 ATTRIBUTION_VEGVESEN = "Data fra Statens vegvesen"
@@ -24,3 +24,11 @@ SUBENTRY_ROUTE = "route"
 CONF_ORIGIN_PLACE = "origin_place"
 CONF_ORIGIN_ENTITY = "origin_entity"
 CONF_DESTINATION = "destination"
+
+CONF_WINDY_KEY = "windy_api_key"
+SUBENTRY_CAMERA = "camera"
+CONF_KIND = "kind"
+CONF_URL = "url"
+CONF_CREDIT = "credit"
+KIND_STILL, KIND_STREAM = "still", "stream"
+MAX_WINDY_CAMERAS = 5

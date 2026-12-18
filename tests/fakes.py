@@ -59,6 +59,10 @@ class FakeSession:
     def get(self, url, params=None, headers=None):
         params = params or {}
         self.calls.append((url, dict(params), dict(headers or {})))
+        if "api.windy.com" in url:
+            return FakeResponse(Path(FIXTURES / "windy.nearby.synthetic.json").read_bytes())
+        if ".test/" in url and (".jpg" in url or "token=" in url):  # image hosts used by synthetic fixtures and tests
+            return FakeResponse(b"\xff\xd8\xff\xe0fake-jpeg")
         if "kamera.atlas" in url:
             return FakeResponse(b"\xff\xd8\xff\xe0fake-jpeg")
         key = f"{url} {params.get('typeNames', '')}"

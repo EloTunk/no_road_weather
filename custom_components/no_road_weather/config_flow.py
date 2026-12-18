@@ -33,7 +33,9 @@ from homeassistant.helpers.selector import (
 
 from .api.routing import DEMO_BASE
 from .const import (
+    CONF_CREDIT,
     CONF_DESTINATION,
+    CONF_KIND,
     CONF_LATITUDE,
     CONF_LONGITUDE,
     CONF_ORIGIN_ENTITY,
@@ -43,10 +45,15 @@ from .const import (
     CONF_PERSON,
     CONF_PROVIDER,
     CONF_RADIUS_KM,
+    CONF_URL,
+    CONF_WINDY_KEY,
     DEFAULT_RADIUS_KM,
     DOMAIN,
+    KIND_STILL,
+    KIND_STREAM,
     PROVIDER_ORS,
     PROVIDER_OSRM,
+    SUBENTRY_CAMERA,
     SUBENTRY_PLACE,
     SUBENTRY_ROUTE,
 )
@@ -65,6 +72,9 @@ def _routing_schema(defaults: dict[str, Any]) -> vol.Schema:
                 TextSelectorConfig(type=TextSelectorType.PASSWORD)
             ),
             vol.Optional(CONF_OSRM_URL, default=defaults.get(CONF_OSRM_URL, DEMO_BASE)): str,
+            vol.Optional(CONF_WINDY_KEY, default=defaults.get(CONF_WINDY_KEY, "")): TextSelector(
+                TextSelectorConfig(type=TextSelectorType.PASSWORD)
+            ),
         }
     )
 
@@ -100,14 +110,18 @@ class NoRoadWeatherConfigFlow(ConfigFlow, domain=DOMAIN):
     @classmethod
     @callback
     def async_get_supported_subentry_types(cls, config_entry: ConfigEntry) -> dict[str, type[ConfigSubentryFlow]]:
-        return {SUBENTRY_PLACE: PlaceSubentryFlow, SUBENTRY_ROUTE: RouteSubentryFlow}
+        return {SUBENTRY_PLACE: PlaceSubentryFlow, SUBENTRY_ROUTE: RouteSubentryFlow, SUBENTRY_CAMERA: CameraSubentryFlow}
 
 
 def _clean(data: dict[str, Any]) -> dict[str, Any]:
     """Keep only the fields of the chosen provider (never store an unused key)."""
     if data[CONF_PROVIDER] == PROVIDER_ORS:
-        return {CONF_PROVIDER: PROVIDER_ORS, CONF_ORS_KEY: data[CONF_ORS_KEY].strip()}
-    return {CONF_PROVIDER: PROVIDER_OSRM, CONF_OSRM_URL: data[CONF_OSRM_URL].strip()}
+        out = {CONF_PROVIDER: PROVIDER_ORS, CONF_ORS_KEY: data[CONF_ORS_KEY].strip()}
+    else:
+        out = {CONF_PROVIDER: PROVIDER_OSRM, CONF_OSRM_URL: data[CONF_OSRM_URL].strip()}
+    if data.get(CONF_WINDY_KEY, "").strip():
+        out[CONF_WINDY_KEY] = data[CONF_WINDY_KEY].strip()
+    return out
 
 
 def in_norway(lat: float, lon: float) -> bool:
@@ -227,6 +241,57 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                 vol.Optional(CONF_PERSON, description={"suggested_value": current.get(CONF_PERSON)}): EntitySelector(
                     EntitySelectorConfig(domain="person")
                 ),
+            }
+        )
+        return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)
+
+
+STREAM_SCHEMES = ("rtsp://", "rtsps://", "rtmp://", "http://", "https://")
+
+
+class CameraSubentryFlow(ConfigSubentryFlow):
+    """A webcam you know the address of: a still image that refreshes, or a live stream."""
+
+    async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._form("user", user_input)
+
+    async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        return await self._form("reconfigure", user_input)
+
+    async def _form(self, step_id: str, user_input: dict[str, Any] | None) -> SubentryFlowResult:
+        entry = self._get_entry()
+        reconf = self._get_reconfigure_subentry() if step_id == "reconfigure" else None
+        current = {**(reconf.data if reconf else {}), **(user_input or {})}
+        errors: dict[str, str] = {}
+        if user_input is not None:
+            name, url, kind = user_input[CONF_NAME].strip(), user_input[CONF_URL].strip(), user_input[CONF_KIND]
+            allowed = ("http://", "https://") if kind == KIND_STILL else STREAM_SCHEMES
+            if not name:
+                errors[CONF_NAME] = "name_required"
+            elif any(
+                s.title.casefold() == name.casefold()
+                and s.subentry_type == SUBENTRY_CAMERA
+                and (not reconf or s.subentry_id != reconf.subentry_id)
+                for s in entry.subentries.values()
+            ):
+                errors[CONF_NAME] = "name_exists"
+            elif not url.lower().startswith(allowed):
+                errors[CONF_URL] = "invalid_url"
+            elif not user_input[CONF_CREDIT].strip():
+                errors[CONF_CREDIT] = "credit_required"
+            else:
+                data = {CONF_KIND: kind, CONF_URL: url, CONF_CREDIT: user_input[CONF_CREDIT].strip()}
+                if reconf:
+                    return self.async_update_and_abort(entry, reconf, title=name, data=data)
+                return self.async_create_entry(title=name, data=data)
+        schema = vol.Schema(
+            {
+                vol.Required(CONF_NAME, default=current.get(CONF_NAME, reconf.title if reconf else "")): str,
+                vol.Required(CONF_KIND, default=current.get(CONF_KIND, KIND_STILL)): SelectSelector(
+                    SelectSelectorConfig(options=[KIND_STILL, KIND_STREAM], translation_key="camera_kind", mode=SelectSelectorMode.DROPDOWN)
+                ),
+                vol.Required(CONF_URL, default=current.get(CONF_URL, "")): str,
+                vol.Required(CONF_CREDIT, default=current.get(CONF_CREDIT, "")): str,
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

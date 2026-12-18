@@ -40,3 +40,9 @@ Update frequency (from timestamps): situations changed within the hour, weather 
 
 ## OpenRouteService host change (found 2026-12-18)
 `api.openrouteservice.org` was deprecated on 2026-04-28 and shut down (a user's Home Assistant got `410 Gone` from `/v2/directions/driving-car/geojson`). Per HeiGIT's announcement the replacement is `https://api.heigit.org/openrouteservice/v2/directions/{profile}/geojson`; existing API keys work there and the request/response format is stated to be unchanged. The announcement does not say how the key is sent; the client keeps the `Authorization: <key>` header. Not yet confirmed against the live service.
+
+## Windy Webcams API v3 (read from their docs 2026-12-18; never called, no key)
+`GET https://api.windy.com/webcams/api/v3/webcams?nearby=lat,lon,radiusKm&include=images,location,urls&limit=..` with header `X-WINDY-API-KEY`. Max radius 250 km, limit 50. Free-tier image links expire after ~10 min (pricing page says 15), only small sizes; free-tier size names beyond `icon` are unconfirmed (the parser prefers `preview`, `thumbnail`, `icon`, then any URL). Terms: show "Webcams provided by windy.com", link images to `urls.detail`, no stretching, no key sharing, no intensive automated polling. Not stated: numeric quota, caching, server-side fetching. The fixture `tests/fixtures/windy.nearby.synthetic.json` is hand-written from the documented shape, not a recording.
+
+## Vegvesen image service (checked 2026-12-18)
+`https://kamera.atlas.vegvesen.no/api/images/{cameraCode}` (spec at `/v3/api-docs`) returned HTTP 500 with an empty body for every camera, including nonexistent codes, from two machines.

@@ -3,11 +3,12 @@
     "step": {
       "user": {
         "title": "Norway Road & Weather",
-        "description": "Weather from MET Norway and road information from Statens vegvesen. Routes are calculated with the provider below; OpenRouteService needs your own free API key (openrouteservice.org). The OSRM public demo is for testing only.",
+        "description": "Weather from MET Norway and road information from Statens vegvesen. Routes are calculated with the provider below; OpenRouteService needs your own free API key (openrouteservice.org). The OSRM public demo is for testing only. Optional: add your own free Windy Webcams API key to also show nearby webcams from windy.com. ",
         "data": {
           "provider": "Routing provider",
           "ors_api_key": "OpenRouteService API key",
-          "osrm_url": "OSRM base URL"
+          "osrm_url": "OSRM base URL",
+          "windy_api_key": "Windy Webcams API key (optional)"
         }
       },
       "reconfigure": {
@@ -15,7 +16,8 @@
         "data": {
           "provider": "Routing provider",
           "ors_api_key": "OpenRouteService API key",
-          "osrm_url": "OSRM base URL"
+          "osrm_url": "OSRM base URL",
+          "windy_api_key": "Windy Webcams API key (optional)"
         }
       }
     },
@@ -108,6 +110,47 @@
         "no_places": "Add a place first; routes connect saved places.",
         "reconfigure_successful": "Route updated."
       }
+    },
+    "camera": {
+      "initiate_flow": {
+        "user": "Add webcam",
+        "reconfigure": "Edit webcam"
+      },
+      "entry_type": "Webcam",
+      "step": {
+        "user": {
+          "title": "Add webcam",
+          "description": "Add a camera you know the address of: a still image that refreshes, or a live stream. Write the credit the owner asks for.",
+          "data": {
+            "name": "Name",
+            "kind": "Type",
+            "url": "Address (URL)",
+            "credit": "Credit / source"
+          },
+          "data_description": {
+            "url": "Still image: http(s) link to the image. Stream: rtsp://, rtmp:// or http(s) (e.g. HLS). The address may contain a password; it is hidden in diagnostics.",
+            "credit": "Shown as the camera's attribution, e.g. the harbour authority."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit webcam",
+          "data": {
+            "name": "Name",
+            "kind": "Type",
+            "url": "Address (URL)",
+            "credit": "Credit / source"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Enter a name.",
+        "name_exists": "A webcam with this name already exists.",
+        "invalid_url": "The address does not match the type (still image needs http(s); stream needs rtsp, rtmp or http(s)).",
+        "credit_required": "Enter the credit or source."
+      },
+      "abort": {
+        "reconfigure_successful": "Webcam updated."
+      }
     }
   },
   "selector": {
@@ -115,6 +158,12 @@
       "options": {
         "ors": "OpenRouteService (API key)",
         "osrm": "OSRM (own server or demo)"
+      }
+    },
+    "camera_kind": {
+      "options": {
+        "still": "Still image (refreshes)",
+        "stream": "Live stream"
       }
     }
   },

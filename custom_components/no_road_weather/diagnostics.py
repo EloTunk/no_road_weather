@@ -9,7 +9,20 @@ from homeassistant.core import HomeAssistant
 
 from . import NoRoadWeatherConfigEntry
 
-TO_REDACT = {"ors_api_key", "osrm_url", "latitude", "longitude", "person", "origin_entity", "origin_place", "destination", "title"}
+TO_REDACT = {
+    "ors_api_key",
+    "windy_api_key",
+    "url",
+    "credit",
+    "osrm_url",
+    "latitude",
+    "longitude",
+    "person",
+    "origin_entity",
+    "origin_place",
+    "destination",
+    "title",
+}
 
 
 async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NoRoadWeatherConfigEntry) -> dict[str, Any]:
@@ -28,7 +41,11 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry: NoRoadW
         "routing_configured": rd.router is not None,
         "subentries": [async_redact_data({"type": s.subentry_type, "data": dict(s.data)}, TO_REDACT) for s in entry.subentries.values()],
         "places": {
-            sub_id: {k: status(getattr(p, k)) for k in ("forecast", "nowcast", "alerts", "situations", "roadweather", "cameras")}
+            sub_id: {
+                k: status(getattr(p, k))
+                for k in ("forecast", "nowcast", "alerts", "situations", "roadweather", "cameras", "windy")
+                if getattr(p, k) is not None
+            }
             for sub_id, p in rd.places.items()
         },
         "routes": {sub_id: status(rc) for sub_id, rc in rd.routes.items()},

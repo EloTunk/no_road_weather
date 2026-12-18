@@ -8,6 +8,7 @@ Custom integration for Home Assistant, **Norway only**. Per place and route you 
 - **Weather** from MET Norway: forecast (hourly, daily), current conditions from the 2-hour radar nowcast, precipitation sensors, and weather warnings (MetAlerts).
 - **Road information** from Statens vegvesen: active road messages (closures, detours, roadworks), a "road closure nearby" sensor, road weather stations (road/air temperature), a road-condition forecast (slip risk), and public **webcams**.
 - **Travel time** between saved places (or a person's live position), with closures and roadworks on the route, a "route blocked" sensor, and the forecast along the route and at arrival.
+- **More webcams:** add cameras you know the address of (still image or live stream) and, optionally, nearby cameras from Windy with your own API key.
 - Service `no_road_weather.estimate_trip` for ad-hoc A→B estimates (returns a response).
 
 > The travel time is an **estimate**: the routing provider's normal driving time plus fixed allowances for roadworks/traffic lights on the route. It uses no live traffic. A closure on the route is reported as *Route blocked*; the routing provider does not know about closures, so it does not suggest a detour.
@@ -18,11 +19,17 @@ Custom integration for Home Assistant, **Norway only**. Per place and route you 
 3. Choose a routing provider:
    - **OpenRouteService** (recommended): paste your own free API key (from your HeiGIT/openrouteservice.org account). The integration calls `api.heigit.org`, because the old `api.openrouteservice.org` host was retired in 2026. The key is stored only in the config entry.
    - **OSRM**: your own server URL. The public demo server is for testing only.
-4. On the integration page: **Add place** (name, location, search radius, optional person), then **Add route** (start: saved place *or* a person/tracker, destination: saved place).
+4. Optional: paste a Windy Webcams API key (free, from api.windy.com/webcams) in the setup form.
+5. On the integration page: **Add place** (name, location, search radius, optional person), then **Add route** (start: saved place *or* a person/tracker, destination: saved place), and **Add webcam** for any camera you know (see below).
 
 ## Entities (per place / route)
 Place: `weather`, precipitation rate and next 2 h, road messages, closure nearby, weather warning, road surface and station air temperature, road-condition forecast, up to 5 webcams.
 Route: travel time, estimated delay, distance, weather at arrival (attributes: weather along the route), route blocked.
+
+## Webcams
+- **Statens vegvesen** road webcams within each place's radius (up to 5).
+- **Your own cameras** (*Add webcam*): a still-image URL that refreshes (http/https) or a live stream (rtsp, rtmp or http(s)/HLS). You enter the credit text the camera's owner asks for; it is shown as the entity's attribution. Check the owner's terms before using a camera; addresses containing passwords are hidden in diagnostics.
+- **Windy** (optional, your own free API key): up to 5 nearby webcams per place, refreshed about every 8 minutes because Windy's image links expire within minutes. Windy's terms require that their credit is shown ("Webcams provided by windy.com", set as the entity attribution), that images link to the webcam's page (`webcam_page` attribute), that images are not stretched, that the key is not shared, and that automated polling is not intensive. Windy's terms do not say whether a server such as Home Assistant may fetch the images, so use this at your own discretion.
 
 ## Data sources and credit
 - **Data fra Statens vegvesen** — open data, Norwegian licence. Messages are shown exactly as published (Norwegian) and are never translated or altered.

@@ -19,12 +19,14 @@ from .api.met import MetClient
 from .api.routing import DEMO_BASE, OrsClient, OsrmClient
 from .api.trip import plan_trip
 from .api.vegvesen import VegvesenClient
+from .api.windy import WindyClient
 from .const import (
     ATTRIBUTION_MET,
     ATTRIBUTION_VEGVESEN,
     CONF_ORS_KEY,
     CONF_OSRM_URL,
     CONF_PROVIDER,
+    CONF_WINDY_KEY,
     DOMAIN,
     PROVIDER_ORS,
     PROVIDER_OSRM,
@@ -32,7 +34,7 @@ from .const import (
     SUBENTRY_ROUTE,
     USER_AGENT,
 )
-from .coordinator import MetCoordinator, RouteCoordinator, VegvesenCoordinator
+from .coordinator import MetCoordinator, RouteCoordinator, VegvesenCoordinator, WindyCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -48,6 +50,7 @@ class Place:
     situations: VegvesenCoordinator
     roadweather: VegvesenCoordinator
     cameras: VegvesenCoordinator
+    windy: WindyCoordinator | None = None
 
 
 @dataclass
@@ -108,9 +111,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: NoRoadWeatherConfigEntry
             VegvesenCoordinator(hass, entry, sub, vv, "roadweather"),
             VegvesenCoordinator(hass, entry, sub, vv, "cameras"),
         )
+        if entry.data.get(CONF_WINDY_KEY):
+            place.windy = WindyCoordinator(hass, entry, sub, WindyClient(session, USER_AGENT, entry.data[CONF_WINDY_KEY]))
         # async_refresh (not first_refresh): one failing source leaves its entities unavailable instead of failing the entry
         await asyncio.gather(
-            *(c.async_refresh() for c in (place.forecast, place.nowcast, place.alerts, place.situations, place.roadweather, place.cameras))
+            *(
+                c.async_refresh()
+                for c in (place.forecast, place.nowcast, place.alerts, place.situations, place.roadweather, place.cameras, place.windy)
+                if c is not None
+            )
         )
         data.places[sub.subentry_id] = place
     for sub in entry.subentries.values():

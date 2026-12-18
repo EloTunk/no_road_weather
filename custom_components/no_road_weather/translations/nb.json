@@ -3,11 +3,12 @@
     "step": {
       "user": {
         "title": "Norge vei og vær",
-        "description": "Vær fra MET Norway og veiinformasjon fra Statens vegvesen. Ruter beregnes med leverandøren under; OpenRouteService krever din egen gratis API-nøkkel (openrouteservice.org). Offentlig OSRM-demo er kun for testing.",
+        "description": "Vær fra MET Norway og veiinformasjon fra Statens vegvesen. Ruter beregnes med leverandøren under; OpenRouteService krever din egen gratis API-nøkkel (openrouteservice.org). Offentlig OSRM-demo er kun for testing. Valgfritt: legg inn din egen gratis API-nøkkel for Windy Webcams for å vise webkameraer i nærheten fra windy.com. ",
         "data": {
           "provider": "Ruteleverandør",
           "ors_api_key": "API-nøkkel for OpenRouteService",
-          "osrm_url": "OSRM-adresse"
+          "osrm_url": "OSRM-adresse",
+          "windy_api_key": "API-nøkkel for Windy Webcams (valgfritt)"
         }
       },
       "reconfigure": {
@@ -15,7 +16,8 @@
         "data": {
           "provider": "Ruteleverandør",
           "ors_api_key": "API-nøkkel for OpenRouteService",
-          "osrm_url": "OSRM-adresse"
+          "osrm_url": "OSRM-adresse",
+          "windy_api_key": "API-nøkkel for Windy Webcams (valgfritt)"
         }
       }
     },
@@ -108,6 +110,47 @@
         "no_places": "Legg til et sted først; ruter kobler sammen lagrede steder.",
         "reconfigure_successful": "Ruten er oppdatert."
       }
+    },
+    "camera": {
+      "initiate_flow": {
+        "user": "Legg til webkamera",
+        "reconfigure": "Endre webkamera"
+      },
+      "entry_type": "Webkamera",
+      "step": {
+        "user": {
+          "title": "Legg til webkamera",
+          "description": "Legg til et kamera du kjenner adressen til: et stillbilde som oppdateres, eller en direktestrøm. Skriv inn kreditteringen eieren ber om.",
+          "data": {
+            "name": "Navn",
+            "kind": "Type",
+            "url": "Adresse (URL)",
+            "credit": "Kreditering / kilde"
+          },
+          "data_description": {
+            "url": "Stillbilde: http(s)-lenke til bildet. Strøm: rtsp://, rtmp:// eller http(s) (f.eks. HLS). Adressen kan inneholde passord; den skjules i diagnostikk.",
+            "credit": "Vises som kameraets kildeangivelse, f.eks. havnevesenet."
+          }
+        },
+        "reconfigure": {
+          "title": "Endre webkamera",
+          "data": {
+            "name": "Navn",
+            "kind": "Type",
+            "url": "Adresse (URL)",
+            "credit": "Kreditering / kilde"
+          }
+        }
+      },
+      "error": {
+        "name_required": "Skriv inn et navn.",
+        "name_exists": "Et webkamera med dette navnet finnes allerede.",
+        "invalid_url": "Adressen passer ikke til typen (stillbilde krever http(s); strøm krever rtsp, rtmp eller http(s)).",
+        "credit_required": "Skriv inn kreditering eller kilde."
+      },
+      "abort": {
+        "reconfigure_successful": "Webkameraet er oppdatert."
+      }
     }
   },
   "selector": {
@@ -115,6 +158,12 @@
       "options": {
         "ors": "OpenRouteService (API key)",
         "osrm": "OSRM (own server or demo)"
+      }
+    },
+    "camera_kind": {
+      "options": {
+        "still": "Stillbilde (oppdateres)",
+        "stream": "Direktestrøm"
       }
     }
   },
