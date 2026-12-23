@@ -113,6 +113,13 @@
             "destination_address": "Mål: adresse"
           },
           "description": "Velg nøyaktig ett startpunkt og ett mål. Et lagret sted, et punkt på kartet eller en adresse fungerer, så du trenger ikke lagre et sted først. Adresser slås opp én gang hos Kartverket når du lagrer. For å styre ruten til veien du foretrekker kan du legge til et lagret sted på den veien som «via»."
+        },
+        "road": {
+          "title": "Velg veien",
+          "description": "Velg en av veiene ruteberegningen foreslår, eller la den stå på automatisk for å følge preferansen. Valget huskes som et punkt på veien. Sammenlign minutter og kilometer med kartet; rutekartet viser også de andre veiene.",
+          "data": {
+            "road": "Velg veien"
+          }
         }
       },
       "error": {

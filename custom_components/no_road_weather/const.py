@@ -1,7 +1,7 @@
 """Constants shared by the integration and the API layer."""
 
 DOMAIN = "no_road_weather"
-VERSION = "0.0.7"
+VERSION = "0.0.8"
 # Repo URL, no personal data (MET requires an identifying User-Agent).
 USER_AGENT = f"no_road_weather/{VERSION} github.com/EloTunk/no_road_weather"
 ATTRIBUTION_VEGVESEN = "Data fra Statens vegvesen"
@@ -32,6 +32,7 @@ CONF_DEST_LOCATION = "destination_location"
 CONF_DEST_ADDRESS = "destination_address"
 CONF_VIA_PLACE = "via_place"
 CONF_PREFERENCE = "preference"
+CONF_ROAD_POINT = "road_point"  # a point on the road the user picked among the suggestions
 CONF_BASEMAP = "basemap"
 PREFERENCES = ("fastest", "recommended", "shortest")
 

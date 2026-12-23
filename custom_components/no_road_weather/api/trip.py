@@ -80,6 +80,29 @@ async def _find_detour(router, vv, origin, dest, on_route: list[dict], box: tupl
     return {"status": "none", "reason": "every alternative route runs into another closure"}
 
 
+def _cells(geometry) -> set:
+    return {(int(p[1] * 1000), int(p[0] * 500)) for p in geometry}
+
+
+def overlap(a, b) -> float:
+    """Share of a's vertices lying within ~100 m of b (both from the same road graph, so vertices coincide)."""
+    cells = _cells(b)
+    near = sum(any((x + dx, y + dy) in cells for dx in (-1, 0, 1) for dy in (-1, 0, 1)) for x, y in _cells(a))
+    return near / max(len(_cells(a)), 1)
+
+
+def distinct_point(routes: list[dict], i: int) -> tuple[float, float] | None:
+    """(lat, lon) on routes[i] farthest from all the others: a via point there steers the engine onto that road."""
+    thin = lambda g: g[:: max(len(g) // 300, 1)]  # noqa: E731 - keeps the pairwise scan small
+    others = [(p[1], p[0]) for j, r in enumerate(routes) if j != i for p in thin(r["geometry"])]
+    if not others:
+        return None
+    # lon degrees are ~0.4x as long as lat degrees at Norwegian latitudes
+    far = lambda p: min((p[1] - y) ** 2 + ((p[0] - x) * 0.4) ** 2 for y, x in others)  # noqa: E731
+    best = max(thin(routes[i]["geometry"]), key=far)
+    return best[1], best[0]
+
+
 async def _alternatives(router, vv, origin, dest, route, estimate, box, fc, preference, limits=None) -> dict:
     """Other roads between the same points, each checked against the active situations like the normal route."""
     if not getattr(router, "supports_alternatives", False):
@@ -95,7 +118,7 @@ async def _alternatives(router, vv, origin, dest, route, estimate, box, fc, pref
             and abs(a["distance_m"] - route["distance_m"]) < 0.005 * route["distance_m"]
         )
 
-    found = [a for a in found if not same(a)]
+    found = [a for a in found if not same(a) and overlap(a["geometry"], route["geometry"]) < 0.85]
     try:
         wide = box
         for a in found:
@@ -134,14 +157,24 @@ def _better(estimate: dict, alts: dict) -> dict | None:
 
 
 async def plan_trip(
-    router, vv, met, origin, dest, depart: datetime | None = None, samples: int = 5, via=(), preference: str | None = None, nvdb=None
+    router,
+    vv,
+    met,
+    origin,
+    dest,
+    depart: datetime | None = None,
+    samples: int = 5,
+    via=(),
+    preference: str | None = None,
+    nvdb=None,
+    road=None,
 ) -> dict:
     """origin/dest/via are (lat, lon); via points are stops the route must pass (a way to choose between roads).
     Raises on routing failure; a failing weather or situation source degrades that part only."""
     depart = depart or datetime.now(UTC)
     opts: dict = {}
-    if via:
-        opts["via"] = tuple(via)
+    if via or road:  # a pinned road is just one more via point, placed last
+        opts["via"] = (*via, *([road] if road else []))
     if preference:
         opts["preference"] = preference
     route = await router.route(origin, dest, **opts)

@@ -23,6 +23,7 @@ from .const import (
     CONF_ORIGIN_POINT,
     CONF_PREFERENCE,
     CONF_RADIUS_KM,
+    CONF_ROAD_POINT,
     CONF_VIA_PLACE,
     DEFAULT_RADIUS_KM,
     DOMAIN,
@@ -140,8 +141,17 @@ class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         try:
             d = self._sub.data
             via = (self._place(d[CONF_VIA_PLACE]),) if d.get(CONF_VIA_PLACE) else ()
+            rp = d.get(CONF_ROAD_POINT)
             result = await trip.plan_trip(
-                self._router, self._vv, self._met, origin, dest, via=via, preference=d.get(CONF_PREFERENCE), nvdb=self._nvdb
+                self._router,
+                self._vv,
+                self._met,
+                origin,
+                dest,
+                via=via,
+                preference=d.get(CONF_PREFERENCE),
+                nvdb=self._nvdb,
+                road=(rp["latitude"], rp["longitude"]) if rp else None,
             )
             return result | {"names": self._names()}
         except Exception as err:  # noqa: BLE001

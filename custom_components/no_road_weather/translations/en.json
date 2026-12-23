@@ -113,6 +113,13 @@
             "destination_address": "Destination: address"
           },
           "description": "Choose exactly one start and one destination. A saved place, a point on the map or an address all work, so you do not need to save a place first. Addresses are looked up once, at Kartverket, when you save. To steer the route onto the road you prefer, add a saved place on that road as 'pass through'."
+        },
+        "road": {
+          "title": "Choose the road",
+          "description": "Pick one of the roads the routing service suggests, or leave it on automatic to follow the preference. The pick is remembered as a point on that road. Compare minutes and kilometres with the map; the route map also shows the other roads.",
+          "data": {
+            "road": "Choose the road"
+          }
         }
       },
       "error": {

@@ -33,7 +33,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .api import geocode
+from .api import geocode, trip
 from .api.routing import DEMO_BASE
 from .const import (
     CONF_BASEMAP,
@@ -56,6 +56,7 @@ from .const import (
     CONF_PREFERENCE,
     CONF_PROVIDER,
     CONF_RADIUS_KM,
+    CONF_ROAD_POINT,
     CONF_URL,
     CONF_VIA_PLACE,
     CONF_WINDY_KEY,
@@ -208,6 +209,67 @@ class RouteSubentryFlow(ConfigSubentryFlow):
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._form("reconfigure", user_input)
 
+    def _coords(self, data: dict) -> tuple[tuple[float, float], tuple[float, float]] | None:
+        """Start and destination as (lat, lon), or None when the start is a tracker without a position."""
+        subs = self._get_entry().subentries
+
+        def at(point, place):
+            if point:
+                return point["latitude"], point["longitude"]
+            return (subs[place].data[CONF_LATITUDE], subs[place].data[CONF_LONGITUDE]) if place in subs else None
+
+        start = at(data[CONF_ORIGIN_POINT], data[CONF_ORIGIN_PLACE])
+        if start is None and (st := self.hass.states.get(data[CONF_ORIGIN_ENTITY] or "")):
+            lat, lon = st.attributes.get("latitude"), st.attributes.get("longitude")
+            start = (float(lat), float(lon)) if lat is not None and lon is not None else None
+        end = at(data[CONF_DEST_POINT], data[CONF_DESTINATION])
+        return (start, end) if start and end else None
+
+    async def async_step_road(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
+        """Optionally pin the route to one of the roads the routing service suggests (stored as a point on it)."""
+        _, data = self._pending
+        if user_input is None:
+            data[CONF_ROAD_POINT] = self._reconf.data.get(CONF_ROAD_POINT) if self._reconf else None
+            self._roads = []
+            router = getattr(self._get_entry().runtime_data, "router", None) if hasattr(self._get_entry(), "runtime_data") else None
+            ends = self._coords(data)
+            if ends and not data[CONF_VIA_PLACE] and getattr(router, "supports_alternatives", False):
+                try:
+                    self._roads = await router.alternatives(*ends, data[CONF_PREFERENCE])
+                except Exception:  # noqa: BLE001 - no suggestions (too long, no key, offline): keep the preference only
+                    self._roads = []
+        if len(self._roads) < 2:
+            return self._save()
+        if user_input is not None:
+            choice = user_input["road"]
+            if choice == "auto":
+                data[CONF_ROAD_POINT] = None
+            elif choice != "keep":
+                lat, lon = trip.distinct_point(self._roads, int(choice))
+                data[CONF_ROAD_POINT] = {"latitude": lat, "longitude": lon}
+            return self._save()
+        options = [SelectOptionDict(value="auto", label="Automatic: follow the preference")]
+        if self._reconf and self._reconf.data.get(CONF_ROAD_POINT):
+            options.insert(0, SelectOptionDict(value="keep", label="Keep the road already chosen"))
+        options += [
+            SelectOptionDict(value=str(i), label=f"Road {i + 1}: {round(r['duration_s'] / 60)} min, {r['distance_m'] / 1000:.1f} km")
+            for i, r in enumerate(self._roads)
+        ]
+        schema = vol.Schema(
+            {
+                vol.Required("road", default=options[0]["value"]): SelectSelector(
+                    SelectSelectorConfig(options=options, mode=SelectSelectorMode.LIST)
+                )
+            }
+        )
+        return self.async_show_form(step_id="road", data_schema=schema)
+
+    def _save(self) -> SubentryFlowResult:
+        name, data = self._pending
+        if self._reconf:
+            return self.async_update_and_abort(self._get_entry(), self._reconf, title=name, data=data)
+        return self.async_create_entry(title=name, data=data)
+
     async def _point(self, user_input: dict, loc_key: str, addr_key: str, errors: dict) -> dict | None:
         """A map pick or an address search as {"latitude", "longitude", "label"}; None (and an error) when the address is unknown."""
         if loc := user_input.get(loc_key):
@@ -275,9 +337,8 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                         CONF_PREFERENCE: user_input.get(CONF_PREFERENCE, PREFERENCES[0]),
                         CONF_BASEMAP: user_input.get(CONF_BASEMAP, True),
                     }
-                    if reconf:
-                        return self.async_update_and_abort(entry, reconf, title=name, data=data)
-                    return self.async_create_entry(title=name, data=data)
+                    self._pending, self._reconf = (name, data), reconf
+                    return await self.async_step_road()
         sel = SelectSelector(SelectSelectorConfig(options=places, mode=SelectSelectorMode.DROPDOWN))
         tracker = EntitySelector(EntitySelectorConfig(domain=["person", "device_tracker"]))
         where = LocationSelector(LocationSelectorConfig(radius=False))

@@ -293,3 +293,37 @@ def test_better_route_blueprint_is_valid():
 
     data = load_yaml_dict(ROOT / "blueprints/automation/no_road_weather/better_route_notify.yaml")
     models.Blueprint(data, schema=BLUEPRINT_SCHEMA)
+
+
+def test_distinct_point_and_overlap():
+    a = {"geometry": [[19.0 + i / 100, 69.6] for i in range(20)]}
+    b = {"geometry": [[19.0 + i / 100, 69.6 + (0.02 if 5 <= i <= 14 else 0)] for i in range(20)]}
+    assert trip.overlap(a["geometry"], a["geometry"]) == 1 and trip.overlap(b["geometry"], a["geometry"]) < 0.6
+    lat, lon = trip.distinct_point([a, b], 1)
+    assert lat == pytest.approx(69.62) and 19.05 <= lon <= 19.14  # on b's detour, not on the shared stretch
+    assert trip.distinct_point([a], 0) is None
+
+
+async def test_choose_road_in_route_flow_and_it_becomes_a_via_point(hass):
+    from homeassistant.data_entry_flow import FlowResultType
+
+    from custom_components.no_road_weather.const import SUBENTRY_ROUTE
+
+    entry = _entry(routes=False)
+    await _load(hass, entry, AltSession())
+    r = await hass.config_entries.subentries.async_init((entry.entry_id, SUBENTRY_ROUTE), context={"source": "user"})
+    r = await hass.config_entries.subentries.async_configure(
+        r["flow_id"], {"name": "Pinned", "origin_place": "home", "destination": "work", "preference": "fastest"}
+    )
+    assert r["type"] is FlowResultType.FORM and r["step_id"] == "road"
+    r = await hass.config_entries.subentries.async_configure(r["flow_id"], {"road": "1"})
+    assert r["type"] is FlowResultType.CREATE_ENTRY
+    sub = next(x for x in entry.subentries.values() if x.subentry_type == SUBENTRY_ROUTE)
+    assert 69 < sub.data["road_point"]["latitude"] < 70
+
+
+async def test_pinned_road_is_sent_as_via_point():
+    s = FakeSession()
+    c = OrsClient(s, "ua", "k")
+    await c.route((69.6, 18.9), (69.7, 19.2), via=((69.65, 19.0),))
+    assert s.bodies[0]["coordinates"][1] == [19.0, 69.65] and len(s.bodies[0]["coordinates"]) == 3
