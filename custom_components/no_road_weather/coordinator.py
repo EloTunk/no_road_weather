@@ -19,7 +19,9 @@ from .const import (
     CONF_LONGITUDE,
     CONF_ORIGIN_ENTITY,
     CONF_ORIGIN_PLACE,
+    CONF_PREFERENCE,
     CONF_RADIUS_KM,
+    CONF_VIA_PLACE,
     DEFAULT_RADIUS_KM,
     DOMAIN,
 )
@@ -122,7 +124,9 @@ class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         origin, dest = self._origin(), self._place(self._sub.data[CONF_DESTINATION])
         try:
-            result = await trip.plan_trip(self._router, self._vv, self._met, origin, dest)
+            d = self._sub.data
+            via = (self._place(d[CONF_VIA_PLACE]),) if d.get(CONF_VIA_PLACE) else ()
+            result = await trip.plan_trip(self._router, self._vv, self._met, origin, dest, via=via, preference=d.get(CONF_PREFERENCE))
             return result | {"names": self._names()}
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed(f"route update failed: {err}") from err

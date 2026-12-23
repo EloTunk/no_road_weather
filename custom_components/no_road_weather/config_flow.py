@@ -33,6 +33,7 @@ from homeassistant.helpers.selector import (
 
 from .api.routing import DEMO_BASE
 from .const import (
+    CONF_BASEMAP,
     CONF_CREDIT,
     CONF_DESTINATION,
     CONF_KIND,
@@ -43,14 +44,17 @@ from .const import (
     CONF_ORS_KEY,
     CONF_OSRM_URL,
     CONF_PERSON,
+    CONF_PREFERENCE,
     CONF_PROVIDER,
     CONF_RADIUS_KM,
     CONF_URL,
+    CONF_VIA_PLACE,
     CONF_WINDY_KEY,
     DEFAULT_RADIUS_KM,
     DOMAIN,
     KIND_STILL,
     KIND_STREAM,
+    PREFERENCES,
     PROVIDER_ORS,
     PROVIDER_OSRM,
     SUBENTRY_CAMERA,
@@ -220,12 +224,17 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                 errors["base"] = "one_origin"
             elif origin_place == dest:
                 errors["base"] = "same_place"
+            elif user_input.get(CONF_VIA_PLACE) and user_input[CONF_VIA_PLACE] in (dest, origin_place):
+                errors[CONF_VIA_PLACE] = "via_same"
             else:
                 data = {
                     CONF_ORIGIN_PLACE: origin_place,
                     CONF_ORIGIN_ENTITY: origin_entity,
                     CONF_DESTINATION: dest,
                     CONF_PERSON: user_input.get(CONF_PERSON),
+                    CONF_VIA_PLACE: user_input.get(CONF_VIA_PLACE),
+                    CONF_PREFERENCE: user_input.get(CONF_PREFERENCE, PREFERENCES[0]),
+                    CONF_BASEMAP: user_input.get(CONF_BASEMAP, True),
                 }
                 if reconf:
                     return self.async_update_and_abort(entry, reconf, title=name, data=data)
@@ -238,6 +247,11 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                 vol.Optional(CONF_ORIGIN_PLACE, description={"suggested_value": current.get(CONF_ORIGIN_PLACE)}): sel,
                 vol.Optional(CONF_ORIGIN_ENTITY, description={"suggested_value": current.get(CONF_ORIGIN_ENTITY)}): tracker,
                 vol.Required(CONF_DESTINATION, description={"suggested_value": current.get(CONF_DESTINATION)}): sel,
+                vol.Optional(CONF_VIA_PLACE, description={"suggested_value": current.get(CONF_VIA_PLACE)}): sel,
+                vol.Required(CONF_PREFERENCE, default=current.get(CONF_PREFERENCE, PREFERENCES[0])): SelectSelector(
+                    SelectSelectorConfig(options=list(PREFERENCES), translation_key="preference", mode=SelectSelectorMode.DROPDOWN)
+                ),
+                vol.Required(CONF_BASEMAP, default=current.get(CONF_BASEMAP, True)): bool,
                 vol.Optional(CONF_PERSON, description={"suggested_value": current.get(CONF_PERSON)}): EntitySelector(
                     EntitySelectorConfig(domain="person")
                 ),

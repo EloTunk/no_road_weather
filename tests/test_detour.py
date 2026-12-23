@@ -82,15 +82,36 @@ async def test_detour_unsupported_with_osrm(hass):
     assert hass.states.get("sensor.commute_recommended_travel_time").state == "unknown"
 
 
-async def test_route_map_image(hass):
-    await _load(hass, _entry(), DetourSession())
+async def test_route_map_image_with_kartverket_tiles(hass):
+    from unittest.mock import patch
+
     from homeassistant.helpers import entity_registry as er
 
-    ent = er.async_get(hass).async_get("image.commute_route_map")
-    assert ent is not None
-    img = hass.data["image"].get_entity("image.commute_route_map") if hasattr(hass.data.get("image"), "get_entity") else None
-    if img is not None:
-        assert (await img.async_image())[:8] == b"\x89PNG\r\n\x1a\n"
+    session = await _load(hass, _entry(), DetourSession())
+    assert er.async_get(hass).async_get("image.commute_route_map") is not None
+    img = next(e for e in hass.data["image"].entities if e.entity_id == "image.commute_route_map")
+    with patch("custom_components.no_road_weather.image.async_get_clientsession", return_value=session):
+        png = await img.async_image()
+    assert png[:8] == b"\x89PNG\r\n\x1a\n"
+    urls = [c[0] for c in session.calls if "cache.kartverket.no" in c[0]]
+    assert urls and all(u.endswith(".png") and "/webmercator/" in u for u in urls) and len(urls) <= 24
+    assert all(c[2].get("User-Agent") for c in session.calls if "cache.kartverket.no" in c[0])
+
+
+def test_tiles_view_and_order():
+    from custom_components.no_road_weather.api import tiles
+
+    # Tromso at zoom 12 is column 2263, row 928; WMTS REST wants zoom/row/column
+    x, y = tiles.world(18.96, 69.65, 12)
+    assert (int(x // 256), int(y // 256)) == (2263, 928)
+    assert tiles.URL.format(z=12, x=2263, y=928).endswith("/12/928/2263.png")
+    res = {
+        "route": {"geometry": [[18.95, 69.64], [19.05, 69.68]]},
+        "detour": None,
+        "situations": [],
+    }
+    z, coords = mapimage.trip_tiles(res)
+    assert 8 <= z <= tiles.MAX_ZOOM and 2 <= len(coords) <= 24
 
 
 async def test_service_result_has_detour_without_geometry(hass):
@@ -110,7 +131,7 @@ async def test_plan_trip_gives_up_after_repeated_closures():
     class Router:
         supports_avoid = True
 
-        async def route(self, o, d, avoid=None):
+        async def route(self, o, d, avoid=None, **kw):
             return {"geometry": [[19.0, 69.6], [19.1, 69.6]], "duration_s": 600, "distance_m": 5000}
 
     calls = []
@@ -152,3 +173,42 @@ def test_blueprint_is_valid():
 
     data = load_yaml_dict(ROOT / "blueprints/automation/no_road_weather/route_blocked_notify.yaml")
     models.Blueprint(data, schema=BLUEPRINT_SCHEMA)
+
+
+async def test_ors_via_and_preference_in_request():
+    s = FakeSession()
+    c = OrsClient(s, "ua", "k")
+    await c.route((69.6, 18.9), (69.7, 19.2), via=[(69.65, 19.0)], preference="shortest")
+    await c.route((69.6, 18.9), (69.7, 19.2))  # different request, must not hit the cache
+    b = s.bodies[0]
+    assert b["coordinates"][1] == [19.0, 69.65] and len(b["radiuses"]) == 3 and b["preference"] == "shortest"
+    assert len(s.bodies) == 2 and "preference" not in s.bodies[1]
+
+
+async def test_saved_route_uses_via_place(hass):
+    from homeassistant.config_entries import ConfigSubentryData
+    from test_routes import HOME
+
+    from custom_components.no_road_weather.const import SUBENTRY_PLACE, SUBENTRY_ROUTE
+
+    via = ConfigSubentryData(
+        subentry_type=SUBENTRY_PLACE, title="Bridge", unique_id=None, data=HOME | {"latitude": 69.66, "longitude": 19.05}, subentry_id="via"
+    )
+    route = ConfigSubentryData(
+        subentry_type=SUBENTRY_ROUTE,
+        title="Scenic",
+        unique_id=None,
+        data={
+            "origin_place": "home",
+            "origin_entity": None,
+            "destination": "work",
+            "person": None,
+            "via_place": "via",
+            "preference": "shortest",
+        },
+        subentry_id="scenic",
+    )
+    s = await _load(hass, _entry(routes=False, extra=[via, route]))
+    body = next(b for b in s.bodies if len(b["coordinates"]) == 3)
+    assert body["coordinates"][1] == [19.05, 69.66] and body["preference"] == "shortest"
+    assert hass.states.get("sensor.scenic_travel_time_estimate").state != "unavailable"

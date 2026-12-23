@@ -29,7 +29,7 @@ def _geoms(situations: list[dict]) -> dict[str, dict]:
     return {json.dumps(s["geometry"], sort_keys=True): s["geometry"] for s in situations if s["closed"] and s.get("geometry")}
 
 
-async def _find_detour(router, vv, origin, dest, on_route: list[dict], box: tuple, fc: dict) -> dict:
+async def _find_detour(router, vv, origin, dest, on_route: list[dict], box: tuple, fc: dict, **opts) -> dict:
     if not getattr(router, "supports_avoid", False):
         return {"status": "unsupported", "reason": "the routing provider cannot avoid areas (use OpenRouteService)"}
     closures = _geoms(on_route)
@@ -37,7 +37,7 @@ async def _find_detour(router, vv, origin, dest, on_route: list[dict], box: tupl
         return {"status": "none", "reason": "the closure has no map geometry to route around"}
     for _ in range(MAX_DETOUR_TRIES):
         try:
-            route = await router.route(origin, dest, avoid=avoid_multipolygon(list(closures.values())))
+            route = await router.route(origin, dest, avoid=avoid_multipolygon(list(closures.values())), **opts)
         except Exception as err:  # noqa: BLE001 - e.g. no route exists, or a hosted-API limit
             return {"status": "none", "reason": str(err)[:200]}
         try:
@@ -61,10 +61,18 @@ async def _find_detour(router, vv, origin, dest, on_route: list[dict], box: tupl
     return {"status": "none", "reason": "every alternative route runs into another closure"}
 
 
-async def plan_trip(router, vv, met, origin, dest, depart: datetime | None = None, samples: int = 5) -> dict:
-    """origin/dest are (lat, lon). Raises on routing failure; a failing weather or situation source degrades that part only."""
+async def plan_trip(
+    router, vv, met, origin, dest, depart: datetime | None = None, samples: int = 5, via=(), preference: str | None = None
+) -> dict:
+    """origin/dest/via are (lat, lon); via points are stops the route must pass (a way to choose between roads).
+    Raises on routing failure; a failing weather or situation source degrades that part only."""
     depart = depart or datetime.now(UTC)
-    route = await router.route(origin, dest)
+    opts: dict = {}
+    if via:
+        opts["via"] = tuple(via)
+    if preference:
+        opts["preference"] = preference
+    route = await router.route(origin, dest, **opts)
     errors = {}
     box, fc = _box(route["geometry"]), {"features": []}
     try:
@@ -74,7 +82,7 @@ async def plan_trip(router, vv, met, origin, dest, depart: datetime | None = Non
         on_route, errors["situations"] = [], f"{type(err).__name__}: {err}"
 
     estimate = routing.estimate(route, on_route)
-    detour = await _find_detour(router, vv, origin, dest, on_route, box, fc) if estimate["blocked"] else None
+    detour = await _find_detour(router, vv, origin, dest, on_route, box, fc, **opts) if estimate["blocked"] else None
     if detour and detour["status"] == "found":
         d = detour["estimate"]
         recommended = {

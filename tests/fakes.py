@@ -63,6 +63,14 @@ class FakeSession:
             return FakeResponse(Path(FIXTURES / "windy.nearby.synthetic.json").read_bytes())
         if ".test/" in url and (".jpg" in url or "token=" in url):  # image hosts used by synthetic fixtures and tests
             return FakeResponse(b"\xff\xd8\xff\xe0fake-jpeg")
+        if "cache.kartverket.no" in url:
+            from io import BytesIO
+
+            from PIL import Image
+
+            out = BytesIO()
+            Image.new("RGB", (256, 256), (200, 205, 200)).save(out, "PNG")
+            return FakeResponse(out.getvalue())
         if "kamera.atlas" in url:
             return FakeResponse(b"\xff\xd8\xff\xe0fake-jpeg")
         key = f"{url} {params.get('typeNames', '')}"

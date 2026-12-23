@@ -80,13 +80,16 @@
       "step": {
         "user": {
           "title": "Legg til rute",
-          "description": "Velg enten et lagret sted eller en person/sporing (levende posisjon) som start.",
+          "description": "Velg enten et lagret sted eller en person/sporing (live posisjon) som start. For å styre ruten til veien du foretrekker kan du legge til et lagret sted på den veien som «via».",
           "data": {
             "name": "Navn",
             "origin_place": "Start: lagret sted",
             "origin_entity": "Start: person eller sporing",
             "destination": "Reisemål",
-            "person": "Person (valgfritt)"
+            "person": "Person (valgfritt)",
+            "via_place": "Via (valgfritt)",
+            "preference": "Rutevalg",
+            "basemap": "Kartbakgrunn (Kartverket)"
           }
         },
         "reconfigure": {
@@ -96,7 +99,10 @@
             "origin_place": "Start: lagret sted",
             "origin_entity": "Start: person eller sporing",
             "destination": "Reisemål",
-            "person": "Person (valgfritt)"
+            "person": "Person (valgfritt)",
+            "via_place": "Via (valgfritt)",
+            "preference": "Rutevalg",
+            "basemap": "Kartbakgrunn (Kartverket)"
           }
         }
       },
@@ -104,7 +110,8 @@
         "name_required": "Skriv inn et navn.",
         "name_exists": "En rute med dette navnet finnes allerede.",
         "one_origin": "Velg nøyaktig én start: et lagret sted eller en person/sporing.",
-        "same_place": "Start og reisemål er samme sted."
+        "same_place": "Start og reisemål er samme sted.",
+        "via_same": "Via-stedet må være ulikt start og mål."
       },
       "abort": {
         "no_places": "Legg til et sted først; ruter kobler sammen lagrede steder.",
@@ -164,6 +171,13 @@
       "options": {
         "still": "Stillbilde (oppdateres)",
         "stream": "Direktestrøm"
+      }
+    },
+    "preference": {
+      "options": {
+        "fastest": "Raskeste",
+        "recommended": "Anbefalt (balansert)",
+        "shortest": "Korteste distanse"
       }
     }
   },

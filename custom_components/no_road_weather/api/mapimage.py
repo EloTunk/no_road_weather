@@ -3,6 +3,8 @@
 import math
 from io import BytesIO
 
+from . import tiles as tiles_mod
+
 BG, GRID = (243, 244, 246), (226, 229, 233)
 BLUE, GREEN, RED, ORANGE, DARK = (25, 118, 210), (46, 125, 50), (211, 47, 47), (245, 124, 0), (38, 50, 56)
 NICE_M = (100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000)
@@ -11,6 +13,24 @@ NICE_M = (100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 
 def _lines(geom):
     t, c = geom["type"], geom["coordinates"]
     return [[c, c]] if t == "Point" else [c] if t == "LineString" else list(c) if t == "MultiLineString" else []
+
+
+def view(
+    pts: list, size: tuple[int, int], zoom: float | None = None, integer: bool = True, margin: int = 40, top: int = 90
+) -> tuple[float, float, float]:
+    """Zoom (a whole number when tiles are drawn) that fits the points, and the world-pixel position of the image's top-left corner."""
+    W, H = size
+    lat0 = sum(p[1] for p in pts) / len(pts)
+    xs = [tiles_mod.world(p[0], p[1], 0) for p in pts]
+    min_span = 300 / (40_075_017 * math.cos(math.radians(lat0)))  # a tiny route still gets a useful view
+    sx = max(max(x for x, _ in xs) - min(x for x, _ in xs), min_span * tiles_mod.TILE)
+    sy = max(max(y for _, y in xs) - min(y for _, y in xs), min_span * tiles_mod.TILE)
+    if zoom is None:
+        zoom = math.log2(min((W - 2 * margin) / sx, (H - top - margin) / sy) * 0.92)
+        zoom = max(0, min(tiles_mod.MAX_ZOOM, math.floor(zoom) if integer else zoom))
+    cx = (max(x for x, _ in xs) + min(x for x, _ in xs)) / 2 * 2**zoom
+    cy = (max(y for _, y in xs) + min(y for _, y in xs)) / 2 * 2**zoom
+    return zoom, cx - W / 2, cy - (top + (H - top) / 2)
 
 
 def render_route_map(
@@ -23,6 +43,8 @@ def render_route_map(
     start_label: str = "Start",
     end_label: str = "End",
     size: tuple[int, int] = (900, 620),
+    basemap: dict | None = None,
+    zoom: int | None = None,
 ) -> bytes:
     from PIL import Image, ImageDraw, ImageFont  # core dependency of Home Assistant
 
@@ -32,33 +54,32 @@ def render_route_map(
     pts = [p for p in route] + [p for p in (detour or [])]
     for g in closures:
         pts += [p for line in _lines(g) for p in line]
+    z, ox, oy = view(pts, size, zoom, integer=bool(basemap))
     lat0 = sum(p[1] for p in pts) / len(pts)
-    lon0 = sum(p[0] for p in pts) / len(pts)
-    kx, ky = 111_320 * math.cos(math.radians(lat0)), 110_540
-
-    def m(p):  # lon/lat -> metres from the centre
-        return ((p[0] - lon0) * kx, (p[1] - lat0) * ky)
-
-    mp = [m(p) for p in pts]
-    span_x = max(max(x for x, _ in mp) - min(x for x, _ in mp), 300)
-    span_y = max(max(y for _, y in mp) - min(y for _, y in mp), 300)
-    cx = (max(x for x, _ in mp) + min(x for x, _ in mp)) / 2
-    cy = (max(y for _, y in mp) + min(y for _, y in mp)) / 2
-    scale = min((W - 2 * margin) / span_x, (H - top - margin) / span_y) * 0.92  # pixels per metre
+    scale = tiles_mod.TILE * 2**z / (40_075_017 * math.cos(math.radians(lat0)))  # pixels per metre at the map's latitude
 
     def px(p):
-        x, y = m(p)
-        return (W / 2 + (x - cx) * scale, top + (H - top) / 2 - (y - cy) * scale)
+        x, y = tiles_mod.world(p[0], p[1], z)
+        return (x - ox, y - oy)
 
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     f_title, f_sub, f_small = (ImageFont.load_default(size=s) for s in (24, 17, 14))
-    step = next((n for n in NICE_M if n * scale >= 80), NICE_M[-1])  # faint grid at the scale-bar spacing
-    for i in range(-40, 41):
-        gx, gy = W / 2 + (i * step - cx) * scale, top + (H - top) / 2 - (i * step - cy) * scale
-        d.line([(gx, top), (gx, H)], fill=GRID)
-        if gy >= top:
-            d.line([(0, gy), (W, gy)], fill=GRID)
+    step = next((n for n in NICE_M if n * scale >= 80), NICE_M[-1])  # scale-bar length; also the faint grid spacing
+    if basemap:
+        for (tx, ty), data in basemap.items():
+            try:
+                img.paste(Image.open(BytesIO(data)).convert("RGB"), (round(tx * tiles_mod.TILE - ox), round(ty * tiles_mod.TILE - oy)))
+            except OSError:  # a corrupt tile leaves a blank patch
+                continue
+    else:
+        for i in range(-60, 61):
+            g = i * step * scale
+            for gx in (W / 2 + g,):
+                d.line([(gx, top), (gx, H)], fill=GRID)
+            gy = top + (H - top) / 2 + g
+            if gy >= top:
+                d.line([(0, gy), (W, gy)], fill=GRID)
 
     def line(coords, color, width):
         xy = [px(p) for p in coords]
@@ -92,9 +113,13 @@ def render_route_map(
     d.text((margin, 50), subtitle, fill=(84, 110, 122), font=f_sub)
     d.text((W - margin, 24), "N", fill=DARK, font=f_sub, anchor="ra")  # default font has no arrow glyph
 
+    if basemap:
+        d.text((W - margin, 52), tiles_mod.ATTRIBUTION.replace("(c)", "\u00a9"), fill=(84, 110, 122), font=f_small, anchor="ra")
+    d.rectangle((W - margin - step * scale - 10, H - 52, W - margin + 10, H - 12), fill="white")  # keep the scale readable on a map
     bx, by = W - margin - step * scale, H - 28  # scale bar
     d.line([(bx, by), (bx + step * scale, by)], fill=DARK, width=3)
     d.text((bx, by - 8), f"{step / 1000:g} km" if step >= 1000 else f"{step} m", fill=DARK, font=f_small, anchor="ld")
+    d.rectangle((margin - 10, H - 40, margin + 270, H - 8), fill="white")
     lx, ly = margin, H - 24  # legend
     for label, color in (("Route", BLUE),) + ((("Detour", GREEN),) if detour else ()) + ((("Closure", RED),) if closures else ()):
         d.rectangle((lx, ly - 4, lx + 26, ly + 4), fill=color)
@@ -115,13 +140,26 @@ def trip_subtitle(d: dict) -> str:
     return f"BLOCKED - no detour: {rec.get('reason', 'unknown')}"[:90]
 
 
-def render_trip_map(result: dict, title: str, names: tuple[str, str]) -> bytes:
-    """Map for a plan_trip() result (must still contain the route geometry)."""
+def _trip_parts(result: dict):
     det = result["detour"]
     detour = det["route"]["geometry"] if det and det["status"] == "found" else None
     on = result["situations"]
     closures = [s["geometry"] for s in on if s["closed"] and s.get("geometry")]
     others = [s["geometry"] for s in on if not s["closed"] and s.get("geometry")]
+    return result["route"]["geometry"], detour, closures, others
+
+
+def trip_tiles(result: dict, size: tuple[int, int] = (900, 620), top: int = 90) -> tuple[int, list[tuple[int, int]]]:
+    """Zoom and tile indexes the map for this result needs, so the caller can fetch them (async) before rendering."""
+    route, detour, closures, _ = _trip_parts(result)
+    pts = [*route, *(detour or []), *(p for g in closures for line in _lines(g) for p in line)]
+    z, ox, oy = view(pts, size)
+    return z, tiles_mod.needed(ox, oy, size[0], size[1], z, top)
+
+
+def render_trip_map(result: dict, title: str, names: tuple[str, str], basemap: dict | None = None, zoom: int | None = None) -> bytes:
+    """Map for a plan_trip() result (must still contain the route geometry). `basemap` maps tile (x, y) to PNG bytes at `zoom`."""
+    route, detour, closures, others = _trip_parts(result)
     return render_route_map(
-        f"{title}: {names[0]} to {names[1]}", trip_subtitle(result), result["route"]["geometry"], detour, closures, others, *names
+        f"{title}: {names[0]} to {names[1]}", trip_subtitle(result), route, detour, closures, others, *names, basemap=basemap, zoom=zoom
     )

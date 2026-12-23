@@ -80,13 +80,16 @@
       "step": {
         "user": {
           "title": "Add route",
-          "description": "Pick either a saved place or a person/tracker (live position) as the start.",
+          "description": "Pick either a saved place or a person/tracker (live position) as the start. To steer the route onto the road you prefer, add a saved place on that road as 'pass through'.",
           "data": {
             "name": "Name",
             "origin_place": "Start: saved place",
             "origin_entity": "Start: person or tracker",
             "destination": "Destination",
-            "person": "Person (optional)"
+            "person": "Person (optional)",
+            "via_place": "Pass through (optional)",
+            "preference": "Route preference",
+            "basemap": "Map background (Kartverket)"
           }
         },
         "reconfigure": {
@@ -96,7 +99,10 @@
             "origin_place": "Start: saved place",
             "origin_entity": "Start: person or tracker",
             "destination": "Destination",
-            "person": "Person (optional)"
+            "person": "Person (optional)",
+            "via_place": "Pass through (optional)",
+            "preference": "Route preference",
+            "basemap": "Map background (Kartverket)"
           }
         }
       },
@@ -104,7 +110,8 @@
         "name_required": "Enter a name.",
         "name_exists": "A route with this name already exists.",
         "one_origin": "Choose exactly one start: a saved place or a person/tracker.",
-        "same_place": "Start and destination are the same place."
+        "same_place": "Start and destination are the same place.",
+        "via_same": "The via place must differ from start and destination."
       },
       "abort": {
         "no_places": "Add a place first; routes connect saved places.",
@@ -164,6 +171,13 @@
       "options": {
         "still": "Still image (refreshes)",
         "stream": "Live stream"
+      }
+    },
+    "preference": {
+      "options": {
+        "fastest": "Fastest",
+        "recommended": "Recommended (balanced)",
+        "shortest": "Shortest distance"
       }
     }
   },

@@ -28,11 +28,13 @@ class OsrmClient:
 
     supports_avoid = False
 
-    async def route(self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None) -> dict:
-        """origin/dest are (lat, lon). Returns {duration_s, distance_m, geometry[[lon, lat]]}."""
+    async def route(
+        self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None, via=(), preference: str | None = None
+    ) -> dict:
+        """origin/dest/via are (lat, lon). Returns {duration_s, distance_m, geometry[[lon, lat]]}. OSRM has no preference option."""
         if avoid:
             raise NotImplementedError("OSRM cannot avoid areas; detours need OpenRouteService")
-        coords = f"{origin[1]:.5f},{origin[0]:.5f};{dest[1]:.5f},{dest[0]:.5f}"
+        coords = ";".join(f"{p[1]:.5f},{p[0]:.5f}" for p in (origin, *via, dest))
         async with self._s.get(
             f"{self._base}/route/v1/driving/{coords}",
             params={"overview": "full", "geometries": "geojson"},
@@ -57,19 +59,22 @@ class OrsClient:
 
     supports_avoid = True  # options.avoid_polygons; hosted API limits: route <=150 km, polygon <=200 km2 and <=20 km across
 
-    async def route(self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None) -> dict:
+    async def route(
+        self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None, via=(), preference: str | None = None
+    ) -> dict:
+        pts = (origin, *via, dest)
         key = (
-            round(origin[0], 3),
-            round(origin[1], 3),
-            round(dest[0], 3),
-            round(dest[1], 3),
+            tuple((round(p[0], 3), round(p[1], 3)) for p in pts),
+            preference,
             json.dumps(avoid, sort_keys=True) if avoid else None,
         )  # ~100 m: a moving person must not burn the quota
         hit = self._cache.get(key)
         if hit and time.time() - hit[0] < self.TTL:
             return hit[1]
         # radiuses: ORS default snaps only within 350 m of a road and fails otherwise; a saved place may sit further away
-        body = {"coordinates": [[origin[1], origin[0]], [dest[1], dest[0]]], "radiuses": [SNAP_RADIUS_M, SNAP_RADIUS_M]}
+        body = {"coordinates": [[p[1], p[0]] for p in pts], "radiuses": [SNAP_RADIUS_M] * len(pts)}
+        if preference:
+            body["preference"] = preference  # fastest | shortest | recommended
         if avoid:
             body["options"] = {"avoid_polygons": avoid}
         headers = {"User-Agent": self._ua, "Authorization": self._key, "Content-Type": "application/json"}
