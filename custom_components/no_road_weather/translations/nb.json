@@ -116,7 +116,7 @@
         },
         "road": {
           "title": "Velg veien",
-          "description": "Velg en av veiene ruteberegningen foreslår, eller la den stå på automatisk for å følge preferansen. Valget huskes som et punkt på veien. Sammenlign minutter og kilometer med kartet; rutekartet viser også de andre veiene.",
+          "description": "Velg en av veiene ruteberegningen foreslår, eller la den stå på automatisk for å følge preferansen. Valget huskes som et punkt på veien. Tallene på kartet samsvarer med listen.\n\n{map}",
           "data": {
             "road": "Velg veien"
           }

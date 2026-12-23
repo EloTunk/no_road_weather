@@ -351,3 +351,14 @@ async def test_street_near_reads_the_street_name():
             return R()
 
     assert await geocode.street_near(S(), "ua", 69.65, 18.96) == "Killengreens gate"
+
+
+async def test_roads_map_and_preview_image(hass):
+    from custom_components.no_road_weather import preview
+
+    a = {"geometry": [[19.0 + i / 100, 69.6] for i in range(20)]}
+    b = {"geometry": [[19.0 + i / 100, 69.6 + (0.02 if 5 <= i <= 14 else 0)] for i in range(20)]}
+    png = mapimage.render_roads_map([a, b], [trip.distinct_point([a, b], 0) or None, trip.distinct_point([a, b], 1)])
+    assert png[:4] == b"\x89PNG"
+    urls = [preview.store(hass, png) for _ in range(7)]
+    assert len(hass.data[preview.DATA]) == 5 and urls[-1].startswith("/api/no_road_weather/preview/")

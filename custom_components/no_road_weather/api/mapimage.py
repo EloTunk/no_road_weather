@@ -7,7 +7,8 @@ from . import tiles as tiles_mod
 
 BG, GRID = (243, 244, 246), (226, 229, 233)
 BLUE, GREEN, RED, ORANGE, DARK = (25, 118, 210), (46, 125, 50), (211, 47, 47), (245, 124, 0), (38, 50, 56)
-PURPLE = (123, 31, 162)
+PURPLE, TEAL = (123, 31, 162), (0, 137, 123)
+ROAD_COLORS, ROAD_WIDTHS = (BLUE, PURPLE, TEAL), (14, 9, 5)  # wider first, so roads sharing a stretch stay visible
 NICE_M = (100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000)
 
 
@@ -47,14 +48,20 @@ def render_route_map(
     basemap: dict | None = None,
     zoom: int | None = None,
     alternatives: list | None = None,
+    numbered: list[dict] | None = None,
 ) -> bytes:
     from PIL import Image, ImageDraw, ImageFont  # core dependency of Home Assistant
 
     W, H = size
     margin, top = 40, 90
     closures, others = closures or [], others or []
-    alternatives = alternatives or []
-    pts = [p for p in route] + [p for p in (detour or [])] + [p for a in alternatives for p in a]
+    alternatives, numbered = alternatives or [], numbered or []
+    pts = (
+        [p for n in numbered for p in n["geometry"]]
+        + [p for p in route]
+        + [p for p in (detour or [])]
+        + [p for a in alternatives for p in a]
+    )
     for g in closures:
         pts += [p for line in _lines(g) for p in line]
     z, ox, oy = view(pts, size, zoom, integer=bool(basemap))
@@ -92,7 +99,10 @@ def render_route_map(
 
     for a in alternatives:
         line(a, PURPLE, 6)
-    line(route, BLUE, 8)
+    for i, n in enumerate(numbered):
+        line(n["geometry"], ROAD_COLORS[i % 3], ROAD_WIDTHS[min(i, 2)])
+    if not numbered:
+        line(route, BLUE, 8)
     if detour:
         line(detour, GREEN, 8)
     for g in others:
@@ -107,6 +117,11 @@ def render_route_map(
         d.ellipse((x - 13, y - 13, x + 13, y + 13), fill=RED, outline="white", width=3)
         d.text((x, y), "!", fill="white", font=f_sub, anchor="mm")
 
+    for i, n in enumerate(numbered):  # a numbered badge where each road differs from the others
+        if n["badge"]:
+            x, y = px((n["badge"][1], n["badge"][0]))
+            d.ellipse((x - 14, y - 14, x + 14, y + 14), fill=ROAD_COLORS[i % 3], outline="white", width=3)
+            d.text((x, y), str(i + 1), fill="white", font=f_small, anchor="mm")
     for p, letter, name, color in ((route[0], "A", start_label, GREEN), (route[-1], "B", end_label, DARK)):
         x, y = px(p)
         d.text((x + 22, y), name, fill=DARK, font=f_small, anchor="lm", stroke_width=3, stroke_fill="white")
@@ -124,9 +139,11 @@ def render_route_map(
     bx, by = W - margin - step * scale, H - 28  # scale bar
     d.line([(bx, by), (bx + step * scale, by)], fill=DARK, width=3)
     d.text((bx, by - 8), f"{step / 1000:g} km" if step >= 1000 else f"{step} m", fill=DARK, font=f_small, anchor="ld")
-    d.rectangle((margin - 10, H - 40, margin + 270 + (110 if alternatives else 0), H - 8), fill="white")
+    d.rectangle((margin - 10, H - 40, margin + 270 + (110 if alternatives or numbered else 0), H - 8), fill="white")
     lx, ly = margin, H - 24  # legend
     legend = [("Route", BLUE), *([("Alternative", PURPLE)] if alternatives else []), *([("Detour", GREEN)] if detour else [])]
+    if numbered:
+        legend = [(f"Road {i + 1}", ROAD_COLORS[i % 3]) for i in range(len(numbered))]
     for label, color in legend + ([("Closure", RED)] if closures else []):
         d.rectangle((lx, ly - 4, lx + 26, ly + 4), fill=color)
         d.text((lx + 34, ly), label, fill=DARK, font=f_small, anchor="lm")
@@ -182,4 +199,17 @@ def render_trip_map(result: dict, title: str, names: tuple[str, str], basemap: d
         basemap=basemap,
         zoom=zoom,
         alternatives=alts,
+    )
+
+
+def roads_tiles(roads: list[dict], size: tuple[int, int] = (900, 620), top: int = 90) -> tuple[int, list[tuple[int, int]]]:
+    z, ox, oy = view([p for r in roads for p in r["geometry"]], size)
+    return z, tiles_mod.needed(ox, oy, size[0], size[1], z, top)
+
+
+def render_roads_map(roads: list[dict], badges: list, basemap: dict | None = None, zoom: int | None = None) -> bytes:
+    """The suggested roads between two points, numbered like the list the user picks from. badges[i] is (lat, lon) or None."""
+    numbered = [{"geometry": r["geometry"], "badge": b} for r, b in zip(roads, badges, strict=True)]
+    return render_route_map(
+        "Choose the road", f"{len(roads)} suggested roads", roads[0]["geometry"], basemap=basemap, zoom=zoom, numbered=numbered
     )

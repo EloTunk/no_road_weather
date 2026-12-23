@@ -34,7 +34,8 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .api import geocode, trip
+from . import preview
+from .api import geocode, mapimage, tiles, trip
 from .api.routing import DEMO_BASE
 from .const import (
     CONF_BASEMAP,
@@ -269,7 +270,20 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                 )
             }
         )
-        return self.async_show_form(step_id="road", data_schema=schema)
+        return self.async_show_form(step_id="road", data_schema=schema, description_placeholders={"map": await self._map(data)})
+
+    async def _map(self, data: dict) -> str:
+        """Markdown for a map with the numbered roads; empty when it cannot be drawn."""
+        try:
+            base = zoom = None
+            if data[CONF_BASEMAP]:
+                zoom, coords = mapimage.roads_tiles(self._roads)
+                base = await tiles.fetch(async_get_clientsession(self.hass), USER_AGENT, zoom, coords) or None
+            badges = [trip.distinct_point(self._roads, i) for i in range(len(self._roads))]
+            png = await self.hass.async_add_executor_job(mapimage.render_roads_map, self._roads, badges, base, zoom)
+            return f"![Map of the suggested roads]({preview.store(self.hass, png)})"
+        except Exception:  # noqa: BLE001 - the list still works without a picture
+            return ""
 
     async def _street(self, i: int) -> str | None:
         """The street nearest to where road i differs from the others, as a hint; a failed lookup just gives no hint."""

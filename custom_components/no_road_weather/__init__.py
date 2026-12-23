@@ -36,6 +36,7 @@ from .const import (
     USER_AGENT,
 )
 from .coordinator import MetCoordinator, RouteCoordinator, VegvesenCoordinator, WindyCoordinator
+from .preview import PreviewView
 
 _LOGGER = logging.getLogger(__name__)
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -81,6 +82,9 @@ SERVICE_SCHEMA = vol.Schema({vol.Required("origin"): _LOC, vol.Required("destina
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    if getattr(hass, "http", None):
+        hass.http.register_view(PreviewView(hass))
+
     async def estimate_trip(call: ServiceCall) -> dict:
         entries = [e for e in hass.config_entries.async_entries(DOMAIN) if e.state.value == "loaded"]
         if not entries or entries[0].runtime_data.router is None:

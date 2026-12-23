@@ -116,7 +116,7 @@
         },
         "road": {
           "title": "Choose the road",
-          "description": "Pick one of the roads the routing service suggests, or leave it on automatic to follow the preference. The pick is remembered as a point on that road. Compare minutes and kilometres with the map; the route map also shows the other roads.",
+          "description": "Pick one of the roads the routing service suggests, or leave it on automatic to follow the preference. The pick is remembered as a point on that road. The numbers on the map match the list.\n\n{map}",
           "data": {
             "road": "Choose the road"
           }
