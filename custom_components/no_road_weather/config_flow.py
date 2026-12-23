@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
 import aiohttp
@@ -251,8 +252,14 @@ class RouteSubentryFlow(ConfigSubentryFlow):
         options = [SelectOptionDict(value="auto", label="Automatic: follow the preference")]
         if self._reconf and self._reconf.data.get(CONF_ROAD_POINT):
             options.insert(0, SelectOptionDict(value="keep", label="Keep the road already chosen"))
+        streets = await asyncio.gather(*(self._street(i) for i in range(len(self._roads))))
         options += [
-            SelectOptionDict(value=str(i), label=f"Road {i + 1}: {round(r['duration_s'] / 60)} min, {r['distance_m'] / 1000:.1f} km")
+            SelectOptionDict(
+                value=str(i),
+                label=f"Road {i + 1}: {round(r['duration_s'] / 60)} min, {r['distance_m'] / 1000:.1f} km"
+                + (f", near {streets[i]}" if streets[i] else "")
+                + (" (the service's first pick)" if i == 0 else ""),
+            )
             for i, r in enumerate(self._roads)
         ]
         schema = vol.Schema(
@@ -263,6 +270,14 @@ class RouteSubentryFlow(ConfigSubentryFlow):
             }
         )
         return self.async_show_form(step_id="road", data_schema=schema)
+
+    async def _street(self, i: int) -> str | None:
+        """The street nearest to where road i differs from the others, as a hint; a failed lookup just gives no hint."""
+        try:
+            lat, lon = trip.distinct_point(self._roads, i)
+            return await asyncio.wait_for(geocode.street_near(async_get_clientsession(self.hass), USER_AGENT, lat, lon), 8)
+        except Exception:  # noqa: BLE001
+            return None
 
     def _save(self) -> SubentryFlowResult:
         name, data = self._pending

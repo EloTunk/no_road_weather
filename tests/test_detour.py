@@ -327,3 +327,27 @@ async def test_pinned_road_is_sent_as_via_point():
     c = OrsClient(s, "ua", "k")
     await c.route((69.6, 18.9), (69.7, 19.2), via=((69.65, 19.0),))
     assert s.bodies[0]["coordinates"][1] == [19.0, 69.65] and len(s.bodies[0]["coordinates"]) == 3
+
+
+async def test_street_near_reads_the_street_name():
+    from custom_components.no_road_weather.api import geocode
+
+    class R:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *a):
+            return False
+
+        def raise_for_status(self):
+            pass
+
+        async def json(self, content_type=None):
+            return {"adresser": [{"adressenavn": "Killengreens gate"}]}
+
+    class S:
+        def get(self, url, params=None, headers=None):
+            assert url.endswith("/punktsok") and params["lat"] == "69.65000"
+            return R()
+
+    assert await geocode.street_near(S(), "ua", 69.65, 18.96) == "Killengreens gate"

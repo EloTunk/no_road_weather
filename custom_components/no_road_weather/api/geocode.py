@@ -21,3 +21,12 @@ async def search(session, user_agent: str, text: str, limit: int = 5) -> list[di
     async with session.get(BASE, params=params, headers={"User-Agent": user_agent}) as r:
         r.raise_for_status()
         return parse_addresses(await r.json(content_type=None))
+
+
+async def street_near(session, user_agent: str, lat: float, lon: float, radius_m: int = 500) -> str | None:
+    """Name of the street of the nearest address, to tell suggested roads apart; None when nothing is near (tunnels, bridges)."""
+    params = {"lat": f"{lat:.5f}", "lon": f"{lon:.5f}", "radius": str(radius_m), "treffPerSide": "1", "utkoordsys": "4258"}
+    async with session.get(BASE.replace("/sok", "/punktsok"), params=params, headers={"User-Agent": user_agent}) as r:
+        r.raise_for_status()
+        hits = (await r.json(content_type=None)).get("adresser") or []
+    return hits[0].get("adressenavn") if hits else None
