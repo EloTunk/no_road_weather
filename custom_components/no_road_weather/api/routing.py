@@ -49,6 +49,7 @@ class OrsClient:
 
     # api.openrouteservice.org was deprecated and shut down in 2026 (answers 410 Gone); existing keys work on api.heigit.org
     BASE = "https://api.heigit.org/openrouteservice"
+    ALT_TTL = 1800
     TTL = 600  # seconds; protects the free daily quota when a coordinator polls
 
     def __init__(self, session, user_agent: str, api_key: str, base: str = BASE, profile: str = "driving-car"):
@@ -59,24 +60,12 @@ class OrsClient:
 
     supports_avoid = True  # options.avoid_polygons; hosted API limits: route <=150 km, polygon <=200 km2 and <=20 km across
 
-    async def route(
-        self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None, via=(), preference: str | None = None
-    ) -> dict:
-        pts = (origin, *via, dest)
-        key = (
-            tuple((round(p[0], 3), round(p[1], 3)) for p in pts),
-            preference,
-            json.dumps(avoid, sort_keys=True) if avoid else None,
-        )  # ~100 m: a moving person must not burn the quota
+    supports_alternatives = True  # ORS: only for two-point routes up to 100 km
+
+    async def _cached(self, key: tuple, ttl: int, body: dict, parse):
         hit = self._cache.get(key)
-        if hit and time.time() - hit[0] < self.TTL:
+        if hit and time.time() - hit[0] < ttl:
             return hit[1]
-        # radiuses: ORS default snaps only within 350 m of a road and fails otherwise; a saved place may sit further away
-        body = {"coordinates": [[p[1], p[0]] for p in pts], "radiuses": [SNAP_RADIUS_M] * len(pts)}
-        if preference:
-            body["preference"] = preference  # fastest | shortest | recommended
-        if avoid:
-            body["options"] = {"avoid_polygons": avoid}
         headers = {"User-Agent": self._ua, "Authorization": self._key, "Content-Type": "application/json"}
         async with self._s.post(f"{self._base}/v2/directions/{self._profile}/geojson", json=body, headers=headers) as r:
             if r.status == 410:
@@ -87,9 +76,36 @@ class OrsClient:
                 raise RuntimeError("OpenRouteService rate limit reached")
             if r.status >= 400:
                 raise RuntimeError(f"OpenRouteService HTTP {r.status}: {await _ors_error(r)}")
-            route = parse_ors(await r.json(content_type=None))
-        self._cache[key] = (time.time(), route)
-        return route
+            out = parse(await r.json(content_type=None))
+        self._cache[key] = (time.time(), out)
+        return out
+
+    def _body(self, pts, preference, **extra) -> dict:
+        # radiuses: ORS default snaps only within 350 m of a road and fails otherwise; a saved place may sit further away
+        body = {"coordinates": [[p[1], p[0]] for p in pts], "radiuses": [SNAP_RADIUS_M] * len(pts), **extra}
+        if preference:
+            body["preference"] = preference  # fastest | shortest | recommended
+        return body
+
+    async def route(
+        self, origin: tuple[float, float], dest: tuple[float, float], avoid: dict | None = None, via=(), preference: str | None = None
+    ) -> dict:
+        pts = (origin, *via, dest)
+        key = (
+            tuple((round(p[0], 3), round(p[1], 3)) for p in pts),  # ~100 m: a moving person must not burn the quota
+            preference,
+            json.dumps(avoid, sort_keys=True) if avoid else None,
+        )
+        return await self._cached(
+            key, self.TTL, self._body(pts, preference, **({"options": {"avoid_polygons": avoid}} if avoid else {})), parse_ors
+        )
+
+    async def alternatives(self, origin: tuple[float, float], dest: tuple[float, float], preference: str | None = None) -> list[dict]:
+        """Up to 3 different routes, best first. Cached longer than a plain route: roads rarely change and it costs one request."""
+        pts = (origin, dest)
+        key = ("alt", *((round(p[0], 3), round(p[1], 3)) for p in pts), preference)
+        alt = {"alternative_routes": {"target_count": 3, "share_factor": 0.6, "weight_factor": 1.6}}
+        return await self._cached(key, self.ALT_TTL, self._body(pts, preference, **alt), parse_ors_all)
 
 
 async def _ors_error(r) -> str:
@@ -101,13 +117,22 @@ async def _ors_error(r) -> str:
         return "no details"
 
 
-def parse_ors(js: dict) -> dict:
+def parse_ors_all(js: dict) -> list[dict]:
     feats = js.get("features") or []
     if not feats:
         raise ValueError("no route")
-    f = feats[0]
-    summ = f["properties"]["summary"]
-    return {"duration_s": summ["duration"], "distance_m": summ["distance"], "geometry": f["geometry"]["coordinates"]}
+    return [
+        {
+            "duration_s": f["properties"]["summary"]["duration"],
+            "distance_m": f["properties"]["summary"]["distance"],
+            "geometry": f["geometry"]["coordinates"],
+        }
+        for f in feats
+    ]
+
+
+def parse_ors(js: dict) -> dict:
+    return parse_ors_all(js)[0]
 
 
 def parse_route(js: dict) -> dict:
@@ -163,6 +188,8 @@ def estimate(route: dict, on_route: list[dict]) -> dict:
         "blocked": bool(blocked),  # routing engine does not know about closures: a blocked route needs a detour
         "closures": [s["description"] for s in blocked],
         "situation_count": len(on_route),
+        "speed_source": route.get("speed_source", "routing"),  # "nvdb": timed with the real speed limits
+        "routing_duration_s": round(route.get("engine_duration_s", route["duration_s"])),
         "note": "estimate: base route time plus fixed allowances for situations on the route; no live traffic",
     }
 

@@ -1,7 +1,7 @@
 """Constants shared by the integration and the API layer."""
 
 DOMAIN = "no_road_weather"
-VERSION = "0.0.6"
+VERSION = "0.0.7"
 # Repo URL, no personal data (MET requires an identifying User-Agent).
 USER_AGENT = f"no_road_weather/{VERSION} github.com/EloTunk/no_road_weather"
 ATTRIBUTION_VEGVESEN = "Data fra Statens vegvesen"
@@ -24,6 +24,12 @@ SUBENTRY_ROUTE = "route"
 CONF_ORIGIN_PLACE = "origin_place"
 CONF_ORIGIN_ENTITY = "origin_entity"
 CONF_DESTINATION = "destination"
+CONF_ORIGIN_POINT = "origin_point"  # {"latitude", "longitude", "label"} picked on a map or found from an address
+CONF_DEST_POINT = "destination_point"
+CONF_ORIGIN_LOCATION = "origin_location"
+CONF_ORIGIN_ADDRESS = "origin_address"
+CONF_DEST_LOCATION = "destination_location"
+CONF_DEST_ADDRESS = "destination_address"
 CONF_VIA_PLACE = "via_place"
 CONF_PREFERENCE = "preference"
 CONF_BASEMAP = "basemap"

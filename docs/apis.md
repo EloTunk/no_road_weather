@@ -46,3 +46,14 @@ Update frequency (from timestamps): situations changed within the hour, weather 
 
 ## Vegvesen image service (checked 2026-12-18)
 `https://kamera.atlas.vegvesen.no/api/images/{cameraCode}` (spec at `/v3/api-docs`) returned HTTP 500 with an empty body for every camera, including nonexistent codes, from two machines.
+
+## NVDB speed limits (implemented, v0.0.7)
+
+- `GET https://nvdbapiles.atlas.vegvesen.no/vegobjekter/api/v4/vegobjekter/105?kartutsnitt=minlon,minlat,maxlon,maxlat&inkluder=egenskaper,geometri&srid=4326&geometritoleranse=5&antall=800`, headers `User-Agent` and `X-Client`. Verified 2026-12-23 from the dev machine; no key. `/vegobjekttyper/105` answers 404 in v4, not needed.
+- Property 2021 is the limit in km/h. With `srid=4326` the WKT geometry is **lat lon z** (axis order is lat first). 800 objects a page; the answer carries `metadata.neste.href` for the next page (we follow up to 5).
+- Matching: route vertices are matched to limit lines densified to 10 m within 25 m; unmatched stretches use ORS's own average speed; below 80 % coverage the ORS time is kept.
+- Fixture `tests/fixtures/nvdb.speedlimits.tromso.json` is a trimmed real recording (first page only).
+
+## Address search (implemented, verified 2026-12-23)
+
+- `GET https://ws.geonorge.no/adresser/v1/sok?sok=...&treffPerSide=5` (Kartverket, open, CC BY 4.0). Read `adresser[].adressetekst, postnummer, poststed, representasjonspunkt{lat,lon}`. Fixture `geonorge.adresser.tromso.json` is a trimmed real recording.

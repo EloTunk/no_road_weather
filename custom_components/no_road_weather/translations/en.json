@@ -80,16 +80,20 @@
       "step": {
         "user": {
           "title": "Add route",
-          "description": "Pick either a saved place or a person/tracker (live position) as the start. To steer the route onto the road you prefer, add a saved place on that road as 'pass through'.",
+          "description": "Choose exactly one start and one destination. A saved place, a point on the map or an address all work, so you do not need to save a place first. Addresses are looked up once, at Kartverket, when you save. To steer the route onto the road you prefer, add a saved place on that road as 'pass through'.",
           "data": {
             "name": "Name",
             "origin_place": "Start: saved place",
             "origin_entity": "Start: person or tracker",
-            "destination": "Destination",
+            "destination": "Destination: saved place",
             "person": "Person (optional)",
             "via_place": "Pass through (optional)",
             "preference": "Route preference",
-            "basemap": "Map background (Kartverket)"
+            "basemap": "Map background (Kartverket)",
+            "origin_location": "Start: point on map",
+            "origin_address": "Start: address",
+            "destination_location": "Destination: point on map",
+            "destination_address": "Destination: address"
           }
         },
         "reconfigure": {
@@ -98,12 +102,17 @@
             "name": "Name",
             "origin_place": "Start: saved place",
             "origin_entity": "Start: person or tracker",
-            "destination": "Destination",
+            "destination": "Destination: saved place",
             "person": "Person (optional)",
             "via_place": "Pass through (optional)",
             "preference": "Route preference",
-            "basemap": "Map background (Kartverket)"
-          }
+            "basemap": "Map background (Kartverket)",
+            "origin_location": "Start: point on map",
+            "origin_address": "Start: address",
+            "destination_location": "Destination: point on map",
+            "destination_address": "Destination: address"
+          },
+          "description": "Choose exactly one start and one destination. A saved place, a point on the map or an address all work, so you do not need to save a place first. Addresses are looked up once, at Kartverket, when you save. To steer the route onto the road you prefer, add a saved place on that road as 'pass through'."
         }
       },
       "error": {
@@ -111,7 +120,11 @@
         "name_exists": "A route with this name already exists.",
         "one_origin": "Choose exactly one start: a saved place or a person/tracker.",
         "same_place": "Start and destination are the same place.",
-        "via_same": "The via place must differ from start and destination."
+        "via_same": "The via place must differ from start and destination.",
+        "one_destination": "Choose exactly one destination: a saved place, a point on the map or an address.",
+        "not_in_norway": "The point is outside Norway.",
+        "address_not_found": "No address found. Try street, number and town, for example 'Storgata 1, Tromsø'.",
+        "address_lookup_failed": "The address service could not be reached. Try again later."
       },
       "abort": {
         "no_places": "Add a place first; routes connect saved places.",

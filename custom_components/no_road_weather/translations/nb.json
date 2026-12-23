@@ -80,16 +80,20 @@
       "step": {
         "user": {
           "title": "Legg til rute",
-          "description": "Velg enten et lagret sted eller en person/sporing (live posisjon) som start. For å styre ruten til veien du foretrekker kan du legge til et lagret sted på den veien som «via».",
+          "description": "Velg nøyaktig ett startpunkt og ett mål. Et lagret sted, et punkt på kartet eller en adresse fungerer, så du trenger ikke lagre et sted først. Adresser slås opp én gang hos Kartverket når du lagrer. For å styre ruten til veien du foretrekker kan du legge til et lagret sted på den veien som «via».",
           "data": {
             "name": "Navn",
             "origin_place": "Start: lagret sted",
             "origin_entity": "Start: person eller sporing",
-            "destination": "Reisemål",
+            "destination": "Mål: lagret sted",
             "person": "Person (valgfritt)",
             "via_place": "Via (valgfritt)",
             "preference": "Rutevalg",
-            "basemap": "Kartbakgrunn (Kartverket)"
+            "basemap": "Kartbakgrunn (Kartverket)",
+            "origin_location": "Start: punkt på kartet",
+            "origin_address": "Start: adresse",
+            "destination_location": "Mål: punkt på kartet",
+            "destination_address": "Mål: adresse"
           }
         },
         "reconfigure": {
@@ -98,12 +102,17 @@
             "name": "Navn",
             "origin_place": "Start: lagret sted",
             "origin_entity": "Start: person eller sporing",
-            "destination": "Reisemål",
+            "destination": "Mål: lagret sted",
             "person": "Person (valgfritt)",
             "via_place": "Via (valgfritt)",
             "preference": "Rutevalg",
-            "basemap": "Kartbakgrunn (Kartverket)"
-          }
+            "basemap": "Kartbakgrunn (Kartverket)",
+            "origin_location": "Start: punkt på kartet",
+            "origin_address": "Start: adresse",
+            "destination_location": "Mål: punkt på kartet",
+            "destination_address": "Mål: adresse"
+          },
+          "description": "Velg nøyaktig ett startpunkt og ett mål. Et lagret sted, et punkt på kartet eller en adresse fungerer, så du trenger ikke lagre et sted først. Adresser slås opp én gang hos Kartverket når du lagrer. For å styre ruten til veien du foretrekker kan du legge til et lagret sted på den veien som «via»."
         }
       },
       "error": {
@@ -111,7 +120,11 @@
         "name_exists": "En rute med dette navnet finnes allerede.",
         "one_origin": "Velg nøyaktig én start: et lagret sted eller en person/sporing.",
         "same_place": "Start og reisemål er samme sted.",
-        "via_same": "Via-stedet må være ulikt start og mål."
+        "via_same": "Via-stedet må være ulikt start og mål.",
+        "one_destination": "Velg nøyaktig ett mål: et lagret sted, et punkt på kartet eller en adresse.",
+        "not_in_norway": "Punktet er utenfor Norge.",
+        "address_not_found": "Fant ingen adresse. Prøv gate, nummer og sted, for eksempel «Storgata 1, Tromsø».",
+        "address_lookup_failed": "Adressetjenesten kunne ikke nås. Prøv igjen senere."
       },
       "abort": {
         "no_places": "Legg til et sted først; ruter kobler sammen lagrede steder.",

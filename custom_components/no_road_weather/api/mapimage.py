@@ -7,6 +7,7 @@ from . import tiles as tiles_mod
 
 BG, GRID = (243, 244, 246), (226, 229, 233)
 BLUE, GREEN, RED, ORANGE, DARK = (25, 118, 210), (46, 125, 50), (211, 47, 47), (245, 124, 0), (38, 50, 56)
+PURPLE = (123, 31, 162)
 NICE_M = (100, 200, 500, 1000, 2000, 5000, 10000, 20000, 50000, 100000, 200000, 500000)
 
 
@@ -45,13 +46,15 @@ def render_route_map(
     size: tuple[int, int] = (900, 620),
     basemap: dict | None = None,
     zoom: int | None = None,
+    alternatives: list | None = None,
 ) -> bytes:
     from PIL import Image, ImageDraw, ImageFont  # core dependency of Home Assistant
 
     W, H = size
     margin, top = 40, 90
     closures, others = closures or [], others or []
-    pts = [p for p in route] + [p for p in (detour or [])]
+    alternatives = alternatives or []
+    pts = [p for p in route] + [p for p in (detour or [])] + [p for a in alternatives for p in a]
     for g in closures:
         pts += [p for line in _lines(g) for p in line]
     z, ox, oy = view(pts, size, zoom, integer=bool(basemap))
@@ -87,6 +90,8 @@ def render_route_map(
         for x, y in (xy[0], xy[-1]):
             d.ellipse((x - width / 2, y - width / 2, x + width / 2, y + width / 2), fill=color)
 
+    for a in alternatives:
+        line(a, PURPLE, 6)
     line(route, BLUE, 8)
     if detour:
         line(detour, GREEN, 8)
@@ -119,9 +124,10 @@ def render_route_map(
     bx, by = W - margin - step * scale, H - 28  # scale bar
     d.line([(bx, by), (bx + step * scale, by)], fill=DARK, width=3)
     d.text((bx, by - 8), f"{step / 1000:g} km" if step >= 1000 else f"{step} m", fill=DARK, font=f_small, anchor="ld")
-    d.rectangle((margin - 10, H - 40, margin + 270, H - 8), fill="white")
+    d.rectangle((margin - 10, H - 40, margin + 270 + (110 if alternatives else 0), H - 8), fill="white")
     lx, ly = margin, H - 24  # legend
-    for label, color in (("Route", BLUE),) + ((("Detour", GREEN),) if detour else ()) + ((("Closure", RED),) if closures else ()):
+    legend = [("Route", BLUE), *([("Alternative", PURPLE)] if alternatives else []), *([("Detour", GREEN)] if detour else [])]
+    for label, color in legend + ([("Closure", RED)] if closures else []):
         d.rectangle((lx, ly - 4, lx + 26, ly + 4), fill=color)
         d.text((lx + 34, ly), label, fill=DARK, font=f_small, anchor="lm")
         lx += int(34 + d.textlength(label, font=f_small) + 22)
@@ -134,7 +140,11 @@ def trip_subtitle(d: dict) -> str:
     rec, est = d["recommended"], d["estimate"]
     if rec["via"] == "original":
         extra = f", {est['situation_count']} situation(s) on route" if est["situation_count"] else ""
+        better = d.get("better_alternative")
+        extra += f", better route saves {round(-better['extra_s'] / 60)} min" if better else ""
         return f"{round(rec['duration_s'] / 60)} min, {rec['distance_km']} km{extra}"
+    if rec["via"] == "alternative":
+        return f"Better route: {round(rec['duration_s'] / 60)} min ({round(rec['extra_s'] / 60):+d} min), {rec['distance_km']} km"
     if rec["via"] == "detour":
         return f"BLOCKED - detour {round(rec['duration_s'] / 60)} min (+{round(rec['extra_s'] / 60)} min), {rec['distance_km']} km"
     return f"BLOCKED - no detour: {rec.get('reason', 'unknown')}"[:90]
@@ -146,20 +156,30 @@ def _trip_parts(result: dict):
     on = result["situations"]
     closures = [s["geometry"] for s in on if s["closed"] and s.get("geometry")]
     others = [s["geometry"] for s in on if not s["closed"] and s.get("geometry")]
-    return result["route"]["geometry"], detour, closures, others
+    alts = [a["route"]["geometry"] for a in result.get("alternatives", {}).get("routes", [])]
+    return result["route"]["geometry"], detour, closures, others, alts
 
 
 def trip_tiles(result: dict, size: tuple[int, int] = (900, 620), top: int = 90) -> tuple[int, list[tuple[int, int]]]:
     """Zoom and tile indexes the map for this result needs, so the caller can fetch them (async) before rendering."""
-    route, detour, closures, _ = _trip_parts(result)
-    pts = [*route, *(detour or []), *(p for g in closures for line in _lines(g) for p in line)]
+    route, detour, closures, _, alts = _trip_parts(result)
+    pts = [*route, *(detour or []), *(p for a in alts for p in a), *(p for g in closures for line in _lines(g) for p in line)]
     z, ox, oy = view(pts, size)
     return z, tiles_mod.needed(ox, oy, size[0], size[1], z, top)
 
 
 def render_trip_map(result: dict, title: str, names: tuple[str, str], basemap: dict | None = None, zoom: int | None = None) -> bytes:
     """Map for a plan_trip() result (must still contain the route geometry). `basemap` maps tile (x, y) to PNG bytes at `zoom`."""
-    route, detour, closures, others = _trip_parts(result)
+    route, detour, closures, others, alts = _trip_parts(result)
     return render_route_map(
-        f"{title}: {names[0]} to {names[1]}", trip_subtitle(result), route, detour, closures, others, *names, basemap=basemap, zoom=zoom
+        f"{title}: {names[0]} to {names[1]}",
+        trip_subtitle(result),
+        route,
+        detour,
+        closures,
+        others,
+        *names,
+        basemap=basemap,
+        zoom=zoom,
+        alternatives=alts,
     )

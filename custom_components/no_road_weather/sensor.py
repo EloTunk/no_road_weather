@@ -243,6 +243,19 @@ class RecommendedTravelTime(PlaceEntity, SensorEntity):
         out = {"route": rec.get("via") or "none", "distance_km": rec.get("distance_km")}
         if rec.get("via") == "detour":
             out["extra_minutes"] = round(rec["extra_s"] / 60)
+        alts = self.coordinator.data["alternatives"]
+        out["alternatives"] = [
+            {
+                "duration_min": round(a["duration_s"] / 60),
+                "extra_min": round(a["extra_s"] / 60),  # negative: faster than the normal route
+                "distance_km": a["distance_km"],
+                "blocked": a["blocked"],
+                "situations": len(a["situations"]),
+            }
+            for a in alts["routes"]
+        ]
+        if rec.get("via") == "alternative":
+            out["extra_minutes"] = round(rec["extra_s"] / 60)
         if detour:
             out["detour_status"] = detour["status"]
             out["reason"] = detour.get("reason") or rec.get("reason")

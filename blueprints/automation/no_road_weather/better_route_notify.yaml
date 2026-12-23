@@ -1,0 +1,45 @@
+blueprint:
+  name: Heads-up when a better route exists (Norway Road & Weather)
+  description: >-
+    Runs your action when the "Better route available" sensor turns on: your normal route is blocked, or another road is
+    at least 3 minutes faster once closures and roadworks are counted. `{{ message }}` holds a ready-made text
+    (minutes saved, distance). Run it shortly before you leave by adding a time condition in your own action, or
+    use the trigger time below.
+  domain: automation
+  input:
+    better:
+      name: Better route available sensor
+      selector:
+        entity:
+          domain: binary_sensor
+          integration: no_road_weather
+    notify:
+      name: Notification
+      description: Action(s) to run, e.g. notify.mobile_app_phone with data message "{{ message }}".
+      selector:
+        action: {}
+
+mode: single
+
+triggers:
+  - trigger: state
+    entity_id: !input better
+    from: "off"
+    to: "on"
+
+variables:
+  better_entity: !input better
+  route: "{{ state_attr(better_entity, 'route_name') }}"
+  message: >-
+    {% if state_attr(better_entity, 'reason') == 'closure' %}
+    Route {{ route }} is blocked. A better road takes {{ state_attr(better_entity, 'better_duration_min') }} min
+    ({{ state_attr(better_entity, 'better_distance_km') }} km).
+    {% else %}
+    A faster road exists for {{ route }}: {{ state_attr(better_entity, 'better_duration_min') }} min instead of
+    {{ state_attr(better_entity, 'normal_duration_min') }} min (saves {{ state_attr(better_entity, 'saving_min') }} min).
+    {% endif %}
+
+actions:
+  - choose:
+      - conditions: []
+        sequence: !input notify

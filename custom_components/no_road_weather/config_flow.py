@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 from homeassistant.config_entries import (
     ConfigEntry,
@@ -14,6 +15,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.const import CONF_NAME
 from homeassistant.core import callback
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
     EntitySelector,
     EntitySelectorConfig,
@@ -31,16 +33,23 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from .api import geocode
 from .api.routing import DEMO_BASE
 from .const import (
     CONF_BASEMAP,
     CONF_CREDIT,
+    CONF_DEST_ADDRESS,
+    CONF_DEST_LOCATION,
+    CONF_DEST_POINT,
     CONF_DESTINATION,
     CONF_KIND,
     CONF_LATITUDE,
     CONF_LONGITUDE,
+    CONF_ORIGIN_ADDRESS,
     CONF_ORIGIN_ENTITY,
+    CONF_ORIGIN_LOCATION,
     CONF_ORIGIN_PLACE,
+    CONF_ORIGIN_POINT,
     CONF_ORS_KEY,
     CONF_OSRM_URL,
     CONF_PERSON,
@@ -60,6 +69,7 @@ from .const import (
     SUBENTRY_CAMERA,
     SUBENTRY_PLACE,
     SUBENTRY_ROUTE,
+    USER_AGENT,
 )
 
 # Norway incl. Svalbard; a sanity check, not a border.
@@ -189,7 +199,8 @@ class PlaceSubentryFlow(ConfigSubentryFlow):
 
 
 class RouteSubentryFlow(ConfigSubentryFlow):
-    """A saved route: origin (a saved place or a person/tracker's live position) to a saved place."""
+    """A saved route. Start: a saved place, a person/tracker's live position, a point on the map or an address.
+    Destination: a saved place, a point on the map or an address. Map points and addresses need no saved place."""
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._form("user", user_input)
@@ -197,20 +208,38 @@ class RouteSubentryFlow(ConfigSubentryFlow):
     async def async_step_reconfigure(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         return await self._form("reconfigure", user_input)
 
+    async def _point(self, user_input: dict, loc_key: str, addr_key: str, errors: dict) -> dict | None:
+        """A map pick or an address search as {"latitude", "longitude", "label"}; None (and an error) when the address is unknown."""
+        if loc := user_input.get(loc_key):
+            lat, lon = loc["latitude"], loc["longitude"]
+            if not in_norway(lat, lon):
+                errors[loc_key] = "not_in_norway"
+                return None
+            return {"latitude": lat, "longitude": lon, "label": f"{lat:.4f}, {lon:.4f}"}
+        text = (user_input.get(addr_key) or "").strip()
+        try:
+            hits = await geocode.search(async_get_clientsession(self.hass), USER_AGENT, text, 1)
+        except (aiohttp.ClientError, TimeoutError, ValueError):
+            errors[addr_key] = "address_lookup_failed"
+            return None
+        if not hits:
+            errors[addr_key] = "address_not_found"
+        return hits[0] if hits else None
+
     async def _form(self, step_id: str, user_input: dict[str, Any] | None) -> SubentryFlowResult:
         entry = self._get_entry()
         places = [
             SelectOptionDict(value=s.subentry_id, label=s.title) for s in entry.subentries.values() if s.subentry_type == SUBENTRY_PLACE
         ]
-        if not places:
-            return self.async_abort(reason="no_places")
         reconf = self._get_reconfigure_subentry() if step_id == "reconfigure" else None
         current = reconf.data if reconf else {}
         errors: dict[str, str] = {}
         if user_input is not None:
             name = user_input[CONF_NAME].strip()
             origin_place, origin_entity = user_input.get(CONF_ORIGIN_PLACE), user_input.get(CONF_ORIGIN_ENTITY)
-            dest = user_input[CONF_DESTINATION]
+            dest = user_input.get(CONF_DESTINATION)
+            origins = [bool(user_input.get(k)) for k in (CONF_ORIGIN_PLACE, CONF_ORIGIN_ENTITY, CONF_ORIGIN_LOCATION, CONF_ORIGIN_ADDRESS)]
+            dests = [bool(user_input.get(k)) for k in (CONF_DESTINATION, CONF_DEST_LOCATION, CONF_DEST_ADDRESS)]
             if not name:
                 errors[CONF_NAME] = "name_required"
             elif any(
@@ -220,41 +249,59 @@ class RouteSubentryFlow(ConfigSubentryFlow):
                 for s in entry.subentries.values()
             ):
                 errors[CONF_NAME] = "name_exists"
-            elif bool(origin_place) == bool(origin_entity):
+            elif sum(origins) != 1:
                 errors["base"] = "one_origin"
-            elif origin_place == dest:
+            elif sum(dests) != 1:
+                errors["base"] = "one_destination"
+            elif origin_place and origin_place == dest:
                 errors["base"] = "same_place"
             elif user_input.get(CONF_VIA_PLACE) and user_input[CONF_VIA_PLACE] in (dest, origin_place):
                 errors[CONF_VIA_PLACE] = "via_same"
             else:
-                data = {
-                    CONF_ORIGIN_PLACE: origin_place,
-                    CONF_ORIGIN_ENTITY: origin_entity,
-                    CONF_DESTINATION: dest,
-                    CONF_PERSON: user_input.get(CONF_PERSON),
-                    CONF_VIA_PLACE: user_input.get(CONF_VIA_PLACE),
-                    CONF_PREFERENCE: user_input.get(CONF_PREFERENCE, PREFERENCES[0]),
-                    CONF_BASEMAP: user_input.get(CONF_BASEMAP, True),
-                }
-                if reconf:
-                    return self.async_update_and_abort(entry, reconf, title=name, data=data)
-                return self.async_create_entry(title=name, data=data)
+                o_point = d_point = None
+                if user_input.get(CONF_ORIGIN_LOCATION) or user_input.get(CONF_ORIGIN_ADDRESS):
+                    o_point = await self._point(user_input, CONF_ORIGIN_LOCATION, CONF_ORIGIN_ADDRESS, errors)
+                if not errors and (user_input.get(CONF_DEST_LOCATION) or user_input.get(CONF_DEST_ADDRESS)):
+                    d_point = await self._point(user_input, CONF_DEST_LOCATION, CONF_DEST_ADDRESS, errors)
+                if not errors:
+                    data = {
+                        CONF_ORIGIN_PLACE: origin_place,
+                        CONF_ORIGIN_ENTITY: origin_entity,
+                        CONF_ORIGIN_POINT: o_point,
+                        CONF_DESTINATION: dest,
+                        CONF_DEST_POINT: d_point,
+                        CONF_PERSON: user_input.get(CONF_PERSON),
+                        CONF_VIA_PLACE: user_input.get(CONF_VIA_PLACE),
+                        CONF_PREFERENCE: user_input.get(CONF_PREFERENCE, PREFERENCES[0]),
+                        CONF_BASEMAP: user_input.get(CONF_BASEMAP, True),
+                    }
+                    if reconf:
+                        return self.async_update_and_abort(entry, reconf, title=name, data=data)
+                    return self.async_create_entry(title=name, data=data)
         sel = SelectSelector(SelectSelectorConfig(options=places, mode=SelectSelectorMode.DROPDOWN))
         tracker = EntitySelector(EntitySelectorConfig(domain=["person", "device_tracker"]))
+        where = LocationSelector(LocationSelectorConfig(radius=False))
+        text = TextSelector(TextSelectorConfig(type=TextSelectorType.TEXT))
+
+        def opt(key, selector):
+            return {vol.Optional(key, description={"suggested_value": (user_input or {}).get(key, current.get(key))}): selector}
+
         schema = vol.Schema(
             {
                 vol.Required(CONF_NAME, default=(user_input or {}).get(CONF_NAME, reconf.title if reconf else "")): str,
-                vol.Optional(CONF_ORIGIN_PLACE, description={"suggested_value": current.get(CONF_ORIGIN_PLACE)}): sel,
-                vol.Optional(CONF_ORIGIN_ENTITY, description={"suggested_value": current.get(CONF_ORIGIN_ENTITY)}): tracker,
-                vol.Required(CONF_DESTINATION, description={"suggested_value": current.get(CONF_DESTINATION)}): sel,
-                vol.Optional(CONF_VIA_PLACE, description={"suggested_value": current.get(CONF_VIA_PLACE)}): sel,
+                **(opt(CONF_ORIGIN_PLACE, sel) if places else {}),
+                **opt(CONF_ORIGIN_ENTITY, tracker),
+                **opt(CONF_ORIGIN_LOCATION, where),
+                **opt(CONF_ORIGIN_ADDRESS, text),
+                **(opt(CONF_DESTINATION, sel) if places else {}),
+                **opt(CONF_DEST_LOCATION, where),
+                **opt(CONF_DEST_ADDRESS, text),
+                **(opt(CONF_VIA_PLACE, sel) if places else {}),
                 vol.Required(CONF_PREFERENCE, default=current.get(CONF_PREFERENCE, PREFERENCES[0])): SelectSelector(
                     SelectSelectorConfig(options=list(PREFERENCES), translation_key="preference", mode=SelectSelectorMode.DROPDOWN)
                 ),
                 vol.Required(CONF_BASEMAP, default=current.get(CONF_BASEMAP, True)): bool,
-                vol.Optional(CONF_PERSON, description={"suggested_value": current.get(CONF_PERSON)}): EntitySelector(
-                    EntitySelectorConfig(domain="person")
-                ),
+                **opt(CONF_PERSON, EntitySelector(EntitySelectorConfig(domain="person"))),
             }
         )
         return self.async_show_form(step_id=step_id, data_schema=schema, errors=errors)

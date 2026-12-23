@@ -21,6 +21,8 @@ ROUTES = {  # (url substring, WFS layer or None) -> fixture file
     "WeatherSimple_v2": "wfs.WeatherSimple_v2.tromso.json",
     "TravelTimeSimple_v2": "wfs.TravelTimeSimple_v2.tromso.json",
     "vv_road_prognosis_V2": "wfs.vv_road_prognosis_V2.tromso.json",
+    "ws.geonorge.no": "geonorge.adresser.tromso.json",  # trimmed real recording
+    "nvdbapiles": "nvdb.speedlimits.tromso.json",
     "route/v1/driving": "osrm.route.body",
     "v2/directions": "ors.route.synthetic.json",  # hand-written from the documented format, NOT a recording
 }

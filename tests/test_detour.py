@@ -148,7 +148,14 @@ async def test_plan_trip_gives_up_after_repeated_closures():
 def test_public_result_strips_geometry():
     g = {"type": "Point", "coordinates": [1, 2]}
     detour = {"status": "found", "route": {}, "situations": [{"geometry": g}]}
-    res = {"situations": [{"d": 1, "geometry": g}], "route": {"geometry": []}, "detour": detour}
+    alt = {"situations": [{"geometry": g}], "route": {"geometry": []}}
+    res = {
+        "situations": [{"d": 1, "geometry": g}],
+        "route": {"geometry": []},
+        "detour": detour,
+        "alternatives": {"status": "ok", "routes": [alt]},
+        "better_alternative": alt,
+    }
     out = trip.public_result(res)
     assert "route" not in out and "geometry" not in json.dumps(out) and out["detour"]["status"] == "found"
 
@@ -212,3 +219,77 @@ async def test_saved_route_uses_via_place(hass):
     body = next(b for b in s.bodies if len(b["coordinates"]) == 3)
     assert body["coordinates"][1] == [19.05, 69.66] and body["preference"] == "shortest"
     assert hass.states.get("sensor.scenic_travel_time_estimate").state != "unavailable"
+
+
+class AltSession(FakeSession):
+    """ORS answers an alternatives request with the normal route plus a 10-minute-faster second road."""
+
+    def post(self, url, json=None, headers=None):
+        self.bodies.append(json)
+        self.calls.append((url, {}, dict(headers or {})))
+        js = __import__("json").loads((FIXTURES / "ors.route.synthetic.json").read_text())
+        main = js["features"][0]
+        if json.get("alternative_routes"):
+            import copy
+
+            alt = copy.deepcopy(main)
+            alt["geometry"]["coordinates"] = [[x, y + 0.01] for x, y in main["geometry"]["coordinates"]]
+            alt["properties"]["summary"]["duration"] -= 600
+            alt["properties"]["summary"]["distance"] += 800
+            js["features"] = [main, alt]  # first entry equals the normal route and must be dropped
+        return FakeResponse(__import__("json").dumps(js).encode())
+
+
+async def test_better_alternative_is_reported(hass):
+    s = await _load(hass, _entry(), AltSession())
+    b = hass.states.get("binary_sensor.commute_better_route_available")
+    assert b.state == "on" and b.attributes["reason"] == "faster" and b.attributes["saving_min"] == 10
+    rec = hass.states.get("sensor.commute_recommended_travel_time")
+    assert len(rec.attributes["alternatives"]) == 1 and rec.attributes["alternatives"][0]["extra_min"] == -10
+    assert sum(1 for x in s.bodies if x.get("alternative_routes")) == 1
+
+
+async def test_no_better_route_when_alternatives_are_not_faster(hass):
+    await _load(hass, _entry())  # the plain fake returns only the normal route
+    b = hass.states.get("binary_sensor.commute_better_route_available")
+    assert b.state == "off" and b.attributes["alternatives_status"] == "none"
+
+
+async def test_alternative_recommended_when_blocked_and_no_detour(hass):
+    class S(ClosureOnRoute, AltSession):
+        pass
+
+    # detours fail (no geometry for the avoid request is irrelevant here): both requests answered, the alternative is open
+    await _load(hass, _entry(data={"provider": "ors", "ors_api_key": "k"}), S())
+    assert hass.states.get("binary_sensor.commute_route_blocked").state == "on"
+    assert hass.states.get("binary_sensor.commute_better_route_available").state == "on"
+
+
+async def test_no_alternatives_with_via_or_osrm(hass):
+    await _load(hass, _entry(data={"provider": "osrm"}))
+    b = hass.states.get("binary_sensor.commute_better_route_available")
+    assert b.state == "off" and b.attributes["alternatives_status"] == "unsupported"
+
+
+def test_map_with_alternative_and_blueprint_files():
+    res = {
+        "route": {"geometry": [[19.0, 69.6], [19.1, 69.62]], "duration_s": 600, "distance_m": 5000},
+        "situations": [],
+        "detour": None,
+        "alternatives": {"routes": [{"route": {"geometry": [[19.0, 69.6], [19.05, 69.58], [19.1, 69.62]]}}]},
+        "estimate": {"situation_count": 0},
+        "better_alternative": {"extra_s": -420},
+        "recommended": {"via": "original", "duration_s": 600, "distance_km": 5, "extra_s": 0},
+    }
+    assert "saves 7 min" in mapimage.trip_subtitle(res)
+    assert mapimage.render_trip_map(res, "T", ("A", "B"))[:4] == b"\x89PNG"
+
+
+def test_better_route_blueprint_is_valid():
+    from homeassistant.components.blueprint import models
+    from homeassistant.components.blueprint.schemas import BLUEPRINT_SCHEMA
+    from homeassistant.util.yaml import load_yaml_dict
+    from loader import ROOT
+
+    data = load_yaml_dict(ROOT / "blueprints/automation/no_road_weather/better_route_notify.yaml")
+    models.Blueprint(data, schema=BLUEPRINT_SCHEMA)

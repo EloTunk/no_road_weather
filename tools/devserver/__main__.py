@@ -16,7 +16,7 @@ import loader  # noqa: E402
 loader.load()
 
 from aiohttp import ClientSession, web  # noqa: E402
-from nrw_api import mapimage, met, routing, trip, vegvesen  # noqa: E402
+from nrw_api import mapimage, met, nvdb, routing, trip, vegvesen  # noqa: E402
 
 CONST = loader.const()
 STATE = web.AppKey("state", dict)
@@ -71,7 +71,7 @@ async def route(request: web.Request) -> web.Response:
         return web.json_response({"error": "from and to must be 'lat,lon'"}, status=400)
     st = request.app[STATE]
     try:
-        out = await trip.plan_trip(st["router"], st["vv"], st["met"], o, d)
+        out = await trip.plan_trip(st["router"], st["vv"], st["met"], o, d, nvdb=st.get("nvdb"))
     except Exception as e:  # noqa: BLE001
         return web.json_response({"error": f"{type(e).__name__}: {e}"}, status=502)
     st["last_trip"] = out  # the map endpoint draws the most recent estimate
@@ -103,6 +103,7 @@ def make_app(offline: bool, args=None) -> web.Application:
         s = session or ClientSession()
         state["session"] = s
         state["met"], state["vv"] = met.MetClient(s, CONST.USER_AGENT), vegvesen.VegvesenClient(s, CONST.USER_AGENT)
+        state["nvdb"] = nvdb.NvdbClient(s, CONST.USER_AGENT)
         if args and args.provider == "ors":
             state["router"] = routing.OrsClient(s, CONST.USER_AGENT, os.environ.get("ORS_API_KEY", "offline-test-key" if offline else ""))
         else:

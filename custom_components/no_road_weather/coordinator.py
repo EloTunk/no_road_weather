@@ -14,11 +14,13 @@ from homeassistant.util import slugify
 
 from .api import met, trip, vegvesen, windy
 from .const import (
+    CONF_DEST_POINT,
     CONF_DESTINATION,
     CONF_LATITUDE,
     CONF_LONGITUDE,
     CONF_ORIGIN_ENTITY,
     CONF_ORIGIN_PLACE,
+    CONF_ORIGIN_POINT,
     CONF_PREFERENCE,
     CONF_RADIUS_KM,
     CONF_VIA_PLACE,
@@ -84,9 +86,9 @@ class VegvesenCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     """Trip estimate for a saved route: duration, delay allowance, closures on the route, weather along it."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, router, vv, met_client) -> None:
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, subentry: ConfigSubentry, router, vv, met_client, nvdb=None) -> None:
         super().__init__(hass, _LOGGER, config_entry=entry, name=f"{DOMAIN} route {subentry.title}", update_interval=_jitter(10))
-        self._entry, self._sub, self._router, self._vv, self._met = entry, subentry, router, vv, met_client
+        self._entry, self._sub, self._router, self._vv, self._met, self._nvdb = entry, subentry, router, vv, met_client, nvdb
 
     def _place(self, subentry_id: str) -> tuple[float, float]:
         sub = self._entry.subentries.get(subentry_id)
@@ -96,6 +98,8 @@ class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _origin(self) -> tuple[float, float]:
         d = self._sub.data
+        if d.get(CONF_ORIGIN_POINT):
+            return d[CONF_ORIGIN_POINT]["latitude"], d[CONF_ORIGIN_POINT]["longitude"]
         if d.get(CONF_ORIGIN_PLACE):
             return self._place(d[CONF_ORIGIN_PLACE])
         entity = d[CONF_ORIGIN_ENTITY]
@@ -111,22 +115,34 @@ class RouteCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             lat, lon = zone.attributes.get("latitude"), zone.attributes.get("longitude")
         return float(lat), float(lon)
 
+    def _dest(self) -> tuple[float, float]:
+        d = self._sub.data
+        if d.get(CONF_DEST_POINT):
+            return d[CONF_DEST_POINT]["latitude"], d[CONF_DEST_POINT]["longitude"]
+        return self._place(d[CONF_DESTINATION])
+
     def _names(self) -> tuple[str, str]:
         d = self._sub.data
-        if d.get(CONF_ORIGIN_PLACE) and d[CONF_ORIGIN_PLACE] in self._entry.subentries:
+        if d.get(CONF_ORIGIN_POINT):
+            start = d[CONF_ORIGIN_POINT]["label"]
+        elif d.get(CONF_ORIGIN_PLACE) and d[CONF_ORIGIN_PLACE] in self._entry.subentries:
             start = self._entry.subentries[d[CONF_ORIGIN_PLACE]].title
         else:
             state = self.hass.states.get(d.get(CONF_ORIGIN_ENTITY) or "")
             start = state.name if state else "Start"
+        if d.get(CONF_DEST_POINT):
+            return start, d[CONF_DEST_POINT]["label"]
         dest = self._entry.subentries.get(d[CONF_DESTINATION])
         return start, dest.title if dest else "Destination"
 
     async def _async_update_data(self) -> dict[str, Any]:
-        origin, dest = self._origin(), self._place(self._sub.data[CONF_DESTINATION])
+        origin, dest = self._origin(), self._dest()
         try:
             d = self._sub.data
             via = (self._place(d[CONF_VIA_PLACE]),) if d.get(CONF_VIA_PLACE) else ()
-            result = await trip.plan_trip(self._router, self._vv, self._met, origin, dest, via=via, preference=d.get(CONF_PREFERENCE))
+            result = await trip.plan_trip(
+                self._router, self._vv, self._met, origin, dest, via=via, preference=d.get(CONF_PREFERENCE), nvdb=self._nvdb
+            )
             return result | {"names": self._names()}
         except Exception as err:  # noqa: BLE001
             raise UpdateFailed(f"route update failed: {err}") from err

@@ -16,6 +16,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import LocationSelector, LocationSelectorConfig
 
 from .api.met import MetClient
+from .api.nvdb import NvdbClient
 from .api.routing import DEMO_BASE, OrsClient, OsrmClient
 from .api.trip import plan_trip, public_result
 from .api.vegvesen import VegvesenClient
@@ -57,6 +58,7 @@ class Place:
 class RuntimeData:
     met: MetClient
     vegvesen: VegvesenClient
+    nvdb: NvdbClient | None = None
     router: object = None
     routes: dict[str, RouteCoordinator] = field(default_factory=dict)
     session: object = None
@@ -86,7 +88,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
         rd = entries[0].runtime_data
         pt = lambda v: (float(v["latitude"]), float(v["longitude"]))  # noqa: E731
         try:
-            out = await plan_trip(rd.router, rd.vegvesen, rd.met, pt(call.data["origin"]), pt(call.data["destination"]))
+            out = await plan_trip(rd.router, rd.vegvesen, rd.met, pt(call.data["origin"]), pt(call.data["destination"]), nvdb=rd.nvdb)
         except Exception as err:  # noqa: BLE001
             raise ServiceValidationError(f"Could not estimate trip: {err}") from err
         return public_result(out) | {"attribution": [ATTRIBUTION_VEGVESEN, ATTRIBUTION_MET]}
@@ -98,7 +100,9 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
 async def async_setup_entry(hass: HomeAssistant, entry: NoRoadWeatherConfigEntry) -> bool:
     session = async_get_clientsession(hass)
     client, vv = MetClient(session, USER_AGENT), VegvesenClient(session, USER_AGENT)
-    data = entry.runtime_data = RuntimeData(met=client, vegvesen=vv, session=session, router=_router(session, entry.data))
+    data = entry.runtime_data = RuntimeData(
+        met=client, vegvesen=vv, nvdb=NvdbClient(session, USER_AGENT), session=session, router=_router(session, entry.data)
+    )
     for sub in entry.subentries.values():
         if sub.subentry_type != SUBENTRY_PLACE:
             continue
@@ -128,7 +132,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: NoRoadWeatherConfigEntry
         if data.router is None:
             _LOGGER.warning("Route %s skipped: no routing provider configured", sub.title)
             continue
-        rc = RouteCoordinator(hass, entry, sub, data.router, vv, client)
+        rc = RouteCoordinator(hass, entry, sub, data.router, vv, client, data.nvdb)
         await rc.async_refresh()
         data.routes[sub.subentry_id] = rc
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)

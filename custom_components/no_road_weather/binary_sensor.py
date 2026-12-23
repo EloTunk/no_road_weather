@@ -14,7 +14,9 @@ async def async_setup_entry(hass, entry: NoRoadWeatherConfigEntry, async_add_ent
     for sub_id, p in entry.runtime_data.places.items():
         async_add_entities([ClosureNearby(p.situations, p.subentry), WeatherWarning(p.alerts, p.subentry)], config_subentry_id=sub_id)
     for sub_id, rc in entry.runtime_data.routes.items():
-        async_add_entities([RouteBlocked(rc, entry.subentries[sub_id])], config_subentry_id=sub_id)
+        async_add_entities(
+            [RouteBlocked(rc, entry.subentries[sub_id]), BetterRouteAvailable(rc, entry.subentries[sub_id])], config_subentry_id=sub_id
+        )
 
 
 class ClosureNearby(PlaceEntity, BinarySensorEntity):
@@ -91,4 +93,38 @@ class RouteBlocked(PlaceEntity, BinarySensorEntity):
                 }
             else:
                 out["detour_reason"] = det.get("reason")
+        return out
+
+
+class BetterRouteAvailable(PlaceEntity, BinarySensorEntity):
+    """On when the normal route is blocked, or another road is at least 3 minutes faster once situations on both are counted."""
+
+    _attr_attribution = f"{ATTRIBUTION_VEGVESEN} / {ATTRIBUTION_MET}"
+    _attr_name = "Better route available"
+
+    def __init__(self, coordinator, subentry) -> None:
+        super().__init__(coordinator, subentry, "better_route")
+        self._route_name = subentry.title
+
+    @property
+    def is_on(self) -> bool:
+        return self.coordinator.data["better_alternative"] is not None
+
+    @property
+    def extra_state_attributes(self):
+        d = self.coordinator.data
+        out = {
+            "route_name": self._route_name,
+            "alternatives_status": d["alternatives"]["status"],
+            "normal_duration_min": round(d["estimate"]["estimated_duration_s"] / 60),
+        }
+        if best := d["better_alternative"]:
+            out |= {
+                "reason": "closure" if d["estimate"]["blocked"] else "faster",
+                "better_duration_min": round(best["duration_s"] / 60),
+                "saving_min": round(-best["extra_s"] / 60),
+                "better_distance_km": best["distance_km"],
+            }
+        elif d["alternatives"].get("reason"):
+            out["reason"] = d["alternatives"]["reason"]
         return out
